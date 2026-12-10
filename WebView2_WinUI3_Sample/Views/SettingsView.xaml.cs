@@ -1,25 +1,59 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using WebView2_WinUI3_Sample.Models;
 using WebView2_WinUI3_Sample.Services;
 
 namespace WebView2_WinUI3_Sample.Views
 {
+    public sealed class ThemePresetVm
+    {
+        public string Id { get; init; } = string.Empty;
+        public string Title { get; init; } = string.Empty;
+        public Brush SwatchBrush { get; init; } = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
+        public Brush CardBg { get; init; } = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        public Brush CardBorder { get; init; } = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    public sealed class ToolbarEditorItemVm
+    {
+        public int Index { get; init; }
+        public string Token { get; init; } = string.Empty;
+        public string Label { get; init; } = string.Empty;
+        public string Glyph { get; init; } = "\uE713";
+        public Visibility RemoveVisibility { get; init; } = Visibility.Visible;
+    }
+
     public sealed partial class SettingsView : UserControl
     {
         private bool _isLoadingUi;
         private int _activeCategory;
+        private string _editingPanel = "address"; // address | status | sidebar
         private UpdateReleaseInfo? _pendingRelease;
+        private readonly ObservableCollection<ToolbarEditorItemVm> _editorItems = new();
 
         public event Action<string>? OpenUrlRequested;
         public event Func<System.Threading.Tasks.Task>? ClearBrowsingDataRequested;
 
         public SettingsView()
         {
+            _isLoadingUi = true;
             this.InitializeComponent();
+            PanelOpacitySlider.Maximum = 100;
+            PanelOpacitySlider.Minimum = 30;
+            BlurTintSlider.Maximum = 100;
+            BlurTintSlider.Minimum = 0;
+            CornerRadiusSlider.Maximum = 20;
+            CornerRadiusSlider.Minimum = 0;
+            UpdateProgressBar.Maximum = 100;
+            UpdateProgressBar.Minimum = 0;
+            _isLoadingUi = false;
+
             Loaded += (_, _) => Refresh();
             App.State.Loc.LanguageChanged += () => DispatcherQueue.TryEnqueue(Refresh);
             App.State.SettingsChanged += () => DispatcherQueue.TryEnqueue(HighlightSelectedButtons);
@@ -31,7 +65,7 @@ namespace WebView2_WinUI3_Sample.Views
 
         public void SelectCategory(int index)
         {
-            _activeCategory = Math.Clamp(index, 0, 7);
+            _activeCategory = Math.Clamp(index, 0, 6);
             UpdateCategoryVisibility();
         }
 
@@ -42,6 +76,7 @@ namespace WebView2_WinUI3_Sample.Views
             {
                 var loc = App.State.Loc;
                 var s = App.State.Settings;
+                var tb = s.Toolbar;
 
                 SettingsHeaderText.Text = loc.T("Settings");
                 NavAppearanceText.Text = loc.T("Settings_Appearance");
@@ -50,42 +85,84 @@ namespace WebView2_WinUI3_Sample.Views
                 NavToolbarText.Text = loc.T("Settings_Toolbar");
                 NavPrivacyText.Text = loc.T("Settings_Privacy");
                 NavShortcutsText.Text = loc.T("Settings_Shortcuts");
-                NavAiText.Text = loc.T("Settings_AI");
                 NavUpdatesText.Text = loc.T("Settings_Updates");
 
                 // Appearance
                 AppearanceTitleText.Text = loc.T("Settings_Appearance");
                 AppearanceDescText.Text = loc.T("Appearance_Desc");
+                ThemePresetsLabel.Text = loc.T("ThemePresets");
                 LanguageLabel.Text = loc.T("InterfaceLanguage");
                 ThemeModeLabel.Text = loc.T("ThemeMode");
                 ThemeLightBtn.Content = loc.T("Light");
                 ThemeDarkBtn.Content = loc.T("Dark");
                 ThemeSystemBtn.Content = loc.T("System");
                 MaterialLabel.Text = loc.T("WindowMaterial");
+                MatAcrylicClearBtn.Content = loc.T("AcrylicClear");
                 MatAcrylicBtn.Content = loc.T("Acrylic");
                 MatMicaBtn.Content = loc.T("Mica");
+                MatMicaAltBtn.Content = loc.T("MicaAlt");
                 MatSolidBtn.Content = loc.T("Solid");
                 TabPosLabel.Text = loc.T("TabBarPosition");
                 TabPosTopBtn.Content = loc.T("Top");
                 TabPosLeftBtn.Content = loc.T("Left");
                 TabPosBottomBtn.Content = loc.T("Bottom");
+                UiDensityLabel.Text = loc.T("UiDensity");
+                DensityCompactBtn.Content = loc.T("DensityCompact");
+                DensityNormalBtn.Content = loc.T("DensityNormal");
+                DensityRelaxedBtn.Content = loc.T("DensityRelaxed");
+
+                AdaptWindowsLabel.Text = loc.T("AdaptToWindows");
+                AccentHeaderLabel.Text = loc.T("AccentHeaderTabs");
+                TransparentPanelsLabel.Text = loc.T("TransparentPanels");
+                PanelOpacityLabel.Text = loc.T("PanelOpacity");
+                BlurTintLabel.Text = loc.T("BlurTint");
                 AccentColorLabel.Text = loc.T("AccentColor");
                 CornerRadiusLabel.Text = loc.T("CornerRadius");
-                ShowBookmarksBarLabel.Text = loc.T("ShowBookmarksBar");
+                ApplyRadiusViewportLabel.Text = loc.T("ApplyRadiusViewport");
+
+                CustomColorsTitleText.Text = loc.T("CustomThemeColors");
+                ClearCustomColorsBtn.Content = loc.T("ClearCustomColors");
+                CustomBgBox.Header = loc.T("CustomBgColor");
+                CustomSurfaceBox.Header = loc.T("CustomSurfaceColor");
+                CustomTextBox.Header = loc.T("CustomTextColor");
+                CustomHighlightBox.Header = loc.T("CustomHighlightColor");
 
                 SelectComboByTag(LanguageCombo, s.Language);
-                ShowBookmarksBarToggle.IsOn = s.Toolbar.ShowBookmarksBar;
+                AdaptWindowsToggle.IsOn = s.AdaptToWindowsColors;
+                AccentHeaderToggle.IsOn = s.AccentActiveTabAndHeader;
+                TransparentPanelsToggle.IsOn = s.TransparentPanels;
+                PanelOpacitySlider.Value = Math.Clamp(s.PanelOpacityPercent, 30, 100);
+                PanelOpacityValueText.Text = $"{s.PanelOpacityPercent}%";
+                BlurTintSlider.Value = Math.Clamp(s.BlurTintPercent, 0, 100);
+                BlurTintValueText.Text = $"{s.BlurTintPercent}%";
+                CornerRadiusSlider.Value = Math.Clamp(s.CornerRadius, 0, 20);
+                CornerRadiusValueText.Text = $"{s.CornerRadius}px";
+                ApplyRadiusViewportToggle.IsOn = s.ApplyCornerRadiusToViewport;
+
+                CustomBgBox.Text = s.CustomBackgroundHex;
+                CustomSurfaceBox.Text = s.CustomSurfaceHex;
+                CustomTextBox.Text = s.CustomTextHex;
+                CustomHighlightBox.Text = s.CustomHighlightHex;
+
+                RenderThemePresets();
                 HighlightSelectedButtons();
 
                 // Tabs
                 TabsTitleText.Text = loc.T("Settings_Tabs");
                 EnableWorkspacesLabel.Text = loc.T("EnableWorkspaces");
-                HibernateTabsLabel.Text = loc.T("HibernateInactiveTabs");
+                CompactTabsLabel.Text = loc.T("CompactTabs");
+                ShowCloseInactiveLabel.Text = loc.T("ShowCloseInactive");
                 OpenTabNextLabel.Text = loc.T("OpenNewTabNext");
+                HibernateTabsLabel.Text = loc.T("HibernateInactiveTabs");
+                RestoreSessionLabel.Text = loc.T("RestoreSession");
                 WarnClosingLabel.Text = loc.T("WarnClosingTabs");
+
                 EnableWorkspacesToggle.IsOn = s.EnableWorkspacesInTabStrip;
-                HibernateTabsToggle.IsOn = s.HibernateInactiveTabs;
+                CompactTabsToggle.IsOn = s.CompactTabs;
+                ShowCloseInactiveToggle.IsOn = s.ShowCloseButtonOnInactiveTabs;
                 OpenTabNextToggle.IsOn = s.OpenNewTabNextToActive;
+                HibernateTabsToggle.IsOn = s.HibernateInactiveTabs;
+                RestoreSessionToggle.IsOn = s.RestoreSessionOnStartup;
                 WarnClosingToggle.IsOn = s.WarnBeforeClosingMultipleTabs;
 
                 // Search
@@ -93,38 +170,40 @@ namespace WebView2_WinUI3_Sample.Views
                 DefaultEngineLabel.Text = loc.T("DefaultSearchEngine");
                 SearchPickerLabel.Text = loc.T("SearchPickerOmnibox");
                 SuggestLabel.Text = loc.T("SuggestHistoryBookmarks");
+                SelectAllFocusLabel.Text = loc.T("SelectAllOnFocus");
                 HttpsOnlyLabel.Text = loc.T("HttpsOnlyMode");
                 HomePageLabel.Text = loc.T("HomePageUrl");
                 SelectComboByTag(SearchEngineCombo, s.DefaultSearchEngineId);
                 SearchPickerToggle.IsOn = s.ShowSearchEnginePickerInOmnibox;
                 SuggestToggle.IsOn = s.SuggestHistoryBookmarksTabs;
+                SelectAllFocusToggle.IsOn = s.SelectUrlOnFocus;
                 HttpsOnlyToggle.IsOn = s.HttpsOnlyMode;
                 HomePageBox.Text = s.HomePageUrl;
 
-                // Toolbar Editor
+                // Toolbar Editor (Vivaldi style)
                 ToolbarTitleText.Text = loc.T("Settings_Toolbar");
                 ToolbarDescText.Text = loc.T("ToolbarEditorDesc");
                 ResetToolbarBtn.Content = loc.T("ResetDefaults");
-                TopAddressBarGroupLabel.Text = loc.T("TopAddressBarGroup");
-                LeftSidebarGroupLabel.Text = loc.T("LeftSidebarGroup");
-                BottomStatusBarGroupLabel.Text = loc.T("BottomStatusBarGroup");
-                ShowBackForwardLabel.Text = loc.T("ShowBackForwardBtn");
-                ShowHomeBtnLabel.Text = loc.T("ShowHomeBtn");
-                ShowDownloadsBtnLabel.Text = loc.T("ShowDownloadsBtn");
+                PanelVisibilityGroupLabel.Text = loc.T("PanelVisibility");
+                ShowTabBarLabel.Text = loc.T("ShowTabBar");
+                ShowAddressBarLabel.Text = loc.T("ShowAddressBar");
+                ShowBookmarksBarLabel.Text = loc.T("ShowBookmarksBar");
                 ShowSidebarRailLabel.Text = loc.T("ShowSidebarRail");
                 ShowStatusBarLabel.Text = loc.T("ShowStatusBar");
-                ShowPageTilingLabel.Text = loc.T("ShowPageTiling");
-                ShowScreenshotBtnLabel.Text = loc.T("ShowScreenshotBtn");
-                ShowZoomControlsLabel.Text = loc.T("ShowZoomControls");
 
-                ShowBackForwardToggle.IsOn = s.Toolbar.ShowBackForward;
-                ShowHomeBtnToggle.IsOn = s.Toolbar.ShowHomeButton;
-                ShowDownloadsBtnToggle.IsOn = s.Toolbar.ShowDownloadsButton;
-                ShowSidebarRailToggle.IsOn = s.Toolbar.ShowSidebarRail;
-                ShowStatusBarToggle.IsOn = s.Toolbar.ShowStatusBar;
-                ShowPageTilingToggle.IsOn = s.Toolbar.ShowPageTiling;
-                ShowScreenshotBtnToggle.IsOn = s.Toolbar.ShowScreenshotButton;
-                ShowZoomControlsToggle.IsOn = s.Toolbar.ShowZoomControls;
+                ShowTabBarToggle.IsOn = tb.ShowTabBar;
+                ShowAddressBarToggle.IsOn = tb.ShowAddressBar;
+                ShowBookmarksBarToggle.IsOn = tb.ShowBookmarksBar;
+                ShowSidebarRailToggle.IsOn = tb.ShowSidebarRail;
+                ShowStatusBarToggle.IsOn = tb.ShowStatusBar;
+
+                EditingPanelLabel.Text = loc.T("EditingPanelLabel");
+                EditPanelAddressBtn.Content = loc.T("TopAddressBarGroup");
+                EditPanelStatusBtn.Content = loc.T("BottomStatusBarGroup");
+                EditPanelSidebarBtn.Content = loc.T("LeftSidebarGroup");
+                ActivePanelItemsLabel.Text = loc.T("ActivePanelItems");
+                AvailableItemsLabel.Text = loc.T("AvailableItems");
+                RefreshToolbarEditor();
 
                 // Privacy
                 PrivacyTitleText.Text = loc.T("Settings_Privacy");
@@ -133,8 +212,14 @@ namespace WebView2_WinUI3_Sample.Views
                 AdStdItem.Content = loc.T("AdBlockerStandard");
                 AdStrictItem.Content = loc.T("AdBlockerStrict");
                 SelectComboByTag(AdBlockerCombo, s.AdBlocker.ToString());
+                StatusAdBlockLabel.Text = loc.T("StatusAdBlock");
+                StatusAdBlockToggle.IsOn = tb.ShowStatusAdBlockCount;
                 DohLabel.Text = loc.T("DnsOverHttps");
                 DohToggle.IsOn = s.DnsOverHttpsEnabled;
+                BlockPopupsLabel.Text = loc.T("BlockPopups");
+                BlockPopupsToggle.IsOn = s.BlockPopups;
+                SmoothScrollingLabel.Text = loc.T("SmoothScrolling");
+                SmoothScrollingToggle.IsOn = s.SmoothScrolling;
                 ClearOnExitLabel.Text = loc.T("ClearOnExit");
                 ClearOnExitToggle.IsOn = s.ClearCookiesAndCacheOnExit;
                 ClearHistoryNowBtn.Content = loc.T("ClearHistory");
@@ -151,15 +236,6 @@ namespace WebView2_WinUI3_Sample.Views
                 ScCloseTabLabel.Text = loc.T("Shortcut_CloseTab");
                 ScFindLabel.Text = loc.T("Shortcut_Find");
                 ScDevToolsLabel.Text = loc.T("Shortcut_DevTools");
-
-                // AI
-                AiTitleText.Text = loc.T("Settings_AI");
-                AiEndpointBox.Header = loc.T("AiEndpoint");
-                AiEndpointBox.Text = s.AiEndpointUrl;
-                AiApiKeyBox.Header = loc.T("AiApiKey");
-                AiApiKeyBox.Password = s.AiApiKey;
-                AiModelBox.Header = loc.T("AiModel");
-                AiModelBox.Text = s.AiModel;
 
                 // Updates
                 UpdatesTitleText.Text = loc.T("Settings_Updates");
@@ -180,6 +256,212 @@ namespace WebView2_WinUI3_Sample.Views
             }
         }
 
+        private void RenderThemePresets()
+        {
+            var res = Application.Current.Resources;
+            var activeBg = (Brush)res["AuraSecondaryContainerBrush"];
+            var normalBg = (Brush)res["AuraSurfaceHighBrush"];
+            var activeBorder = (Brush)res["AuraPrimaryBrush"];
+            var normalBorder = (Brush)res["AuraOutlineVariantBrush"];
+            bool isEn = App.State.Loc.CurrentLanguage == "en";
+            var currentId = App.State.Settings.ThemePresetId;
+
+            ThemePresetsGrid.ItemsSource = ThemeService.GetPresets().Select(p =>
+            {
+                bool active = p.Id == currentId;
+                return new ThemePresetVm
+                {
+                    Id = p.Id,
+                    Title = isEn ? p.NameEn : p.NameRu,
+                    SwatchBrush = new SolidColorBrush(ThemeService.ParseHex(p.AccentHex, Microsoft.UI.Colors.DodgerBlue)),
+                    CardBg = active ? activeBg : normalBg,
+                    CardBorder = active ? activeBorder : normalBorder
+                };
+            }).ToList();
+        }
+
+        private void ThemePresetBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string id)
+            {
+                var preset = ThemeService.GetPresets().FirstOrDefault(p => p.Id == id);
+                if (preset == null) return;
+                var s = App.State.Settings;
+                s.ThemePresetId = preset.Id;
+                s.ThemeMode = preset.Mode;
+                s.WindowMaterial = preset.Material;
+                s.AccentColorHex = preset.AccentHex;
+                s.CustomBackgroundHex = preset.BackgroundHex;
+                s.CustomSurfaceHex = preset.SurfaceHex;
+                s.CustomTextHex = preset.TextHex;
+                s.CustomHighlightHex = preset.HighlightHex;
+                s.PanelOpacityPercent = preset.PanelOpacityPercent;
+                s.BlurTintPercent = preset.BlurTintPercent;
+                s.CornerRadius = preset.CornerRadius;
+                s.AdaptToWindowsColors = preset.AdaptToWindows;
+                s.AccentActiveTabAndHeader = preset.AccentHeader;
+                s.TransparentPanels = preset.Material != WindowMaterialOption.Solid;
+                App.State.SaveSettings();
+                Refresh();
+            }
+        }
+
+        private List<string> GetEditingOrderList()
+        {
+            var tb = App.State.Settings.Toolbar;
+            return _editingPanel switch
+            {
+                "status" => tb.StatusBarOrder,
+                "sidebar" => tb.SidebarRailOrder,
+                _ => tb.AddressBarOrder
+            };
+        }
+
+        private static (string LabelRu, string LabelEn, string Glyph) DescribeToken(string token) => token switch
+        {
+            "Back" => ("Назад", "Back", "\uE72B"),
+            "Forward" => ("Вперёд", "Forward", "\uE72A"),
+            "Reload" => ("Обновить", "Reload", "\uE72C"),
+            "Home" => ("Домой", "Home", "\uE80F"),
+            "Omnibox" => ("Адресная строка (Омнибокс)", "Address Bar (Omnibox)", "\uE721"),
+            "PinnedExtensions" => ("Закреплённые расширения", "Pinned Extensions", "\uE718"),
+            "Extensions" => ("Расширения", "Extensions", "\uEA86"),
+            "Downloads" => ("Загрузки", "Downloads", "\uE896"),
+            "Menu" => ("Главное меню", "Main Menu", "\uE712"),
+            "SplitMode" => ("Режим Сплита (1/2/2x2)", "Split Mode", "\uE8A9"),
+            "Screenshot" => ("Скриншот", "Screenshot", "\uE722"),
+            "Zoom" => ("Масштаб (- 100% +)", "Zoom Controls", "\uE8A3"),
+            "Settings" => ("Настройки", "Settings", "\uE713"),
+            "TabSearch" => ("Быстрые команды", "Quick Commands", "\uE756"),
+            "Bookmarks" => ("Закладки", "Bookmarks", "\uE728"),
+            "History" => ("История", "History", "\uE81C"),
+            "Notes" => ("Заметки", "Notes", "\uE70B"),
+            "Separator" => ("Разделитель |", "Separator |", "\uE7C3"),
+            "FlexibleSpace" => ("Гибкий отступ ↔", "Flexible Spacer ↔", "\uE76F"),
+            _ => (token, token, "\uE713")
+        };
+
+        private static string[] GetAvailableTokensForPanel(string panel) => panel switch
+        {
+            "status" => new[] { "SplitMode", "Screenshot", "Zoom", "Separator" },
+            "sidebar" => new[] { "Bookmarks", "History", "Downloads", "Notes" },
+            _ => new[] { "Back", "Forward", "Reload", "Home", "PinnedExtensions", "Extensions", "Downloads", "Menu", "SplitMode", "Screenshot", "Settings", "TabSearch", "Separator", "FlexibleSpace" }
+        };
+
+        private void RefreshToolbarEditor()
+        {
+            bool isEn = App.State.Loc.CurrentLanguage == "en";
+            StyleOptionBtn(EditPanelAddressBtn, _editingPanel == "address");
+            StyleOptionBtn(EditPanelStatusBtn, _editingPanel == "status");
+            StyleOptionBtn(EditPanelSidebarBtn, _editingPanel == "sidebar");
+
+            var list = GetEditingOrderList();
+            _editorItems.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                var t = list[i];
+                var d = DescribeToken(t);
+                _editorItems.Add(new ToolbarEditorItemVm
+                {
+                    Index = i,
+                    Token = t,
+                    Label = isEn ? d.LabelEn : d.LabelRu,
+                    Glyph = d.Glyph,
+                    RemoveVisibility = t == "Omnibox" ? Visibility.Collapsed : Visibility.Visible
+                });
+            }
+            ActivePanelItemsList.ItemsSource = _editorItems;
+
+            AvailablePanelItemsControl.ItemsSource = GetAvailableTokensForPanel(_editingPanel).Select(t =>
+            {
+                var d = DescribeToken(t);
+                return new ToolbarEditorItemVm
+                {
+                    Token = t,
+                    Label = isEn ? d.LabelEn : d.LabelRu,
+                    Glyph = d.Glyph
+                };
+            }).ToList();
+        }
+
+        private void EditPanelSelect_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string panel)
+            {
+                _editingPanel = panel;
+                RefreshToolbarEditor();
+            }
+        }
+
+        private void ActivePanelItemsList_DragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args)
+        {
+            var list = GetEditingOrderList();
+            list.Clear();
+            foreach (var item in _editorItems)
+            {
+                list.Add(item.Token);
+            }
+            App.State.SaveSettings();
+            RefreshToolbarEditor();
+        }
+
+        private void ToolbarMoveUp_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is int idx && idx > 0)
+            {
+                var list = GetEditingOrderList();
+                if (idx < list.Count)
+                {
+                    (list[idx - 1], list[idx]) = (list[idx], list[idx - 1]);
+                    App.State.SaveSettings();
+                    RefreshToolbarEditor();
+                }
+            }
+        }
+
+        private void ToolbarMoveDown_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is int idx)
+            {
+                var list = GetEditingOrderList();
+                if (idx >= 0 && idx + 1 < list.Count)
+                {
+                    (list[idx], list[idx + 1]) = (list[idx + 1], list[idx]);
+                    App.State.SaveSettings();
+                    RefreshToolbarEditor();
+                }
+            }
+        }
+
+        private void ToolbarRemoveItem_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is int idx)
+            {
+                var list = GetEditingOrderList();
+                if (idx >= 0 && idx < list.Count && list[idx] != "Omnibox")
+                {
+                    list.RemoveAt(idx);
+                    App.State.SaveSettings();
+                    RefreshToolbarEditor();
+                }
+            }
+        }
+
+        private void ToolbarAddAvailable_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button b && b.Tag is string token)
+            {
+                var list = GetEditingOrderList();
+                if (token != "Separator" && token != "FlexibleSpace" && list.Contains(token))
+                {
+                    return;
+                }
+                list.Add(token);
+                App.State.SaveSettings();
+                RefreshToolbarEditor();
+            }
+        }
+
         private void UpdateBlockedStats()
         {
             BlockedStatsText.Text = string.Format(App.State.Loc.T("BlockedCountFormat"), App.State.AdBlocker.TotalBlockedCount);
@@ -190,12 +472,12 @@ namespace WebView2_WinUI3_Sample.Views
             var sections = new[]
             {
                 SectionAppearance, SectionTabs, SectionSearch, SectionToolbar,
-                SectionPrivacy, SectionShortcuts, SectionAi, SectionUpdates
+                SectionPrivacy, SectionShortcuts, SectionUpdates
             };
             var navButtons = new[]
             {
                 NavAppearance, NavTabs, NavSearch, NavToolbar,
-                NavPrivacy, NavShortcuts, NavAi, NavUpdates
+                NavPrivacy, NavShortcuts, NavUpdates
             };
 
             var primaryBrush = (Brush)Application.Current.Resources["AuraSecondaryContainerBrush"];
@@ -219,13 +501,19 @@ namespace WebView2_WinUI3_Sample.Views
             StyleOptionBtn(ThemeDarkBtn, s.ThemeMode == ThemeModeOption.Dark);
             StyleOptionBtn(ThemeSystemBtn, s.ThemeMode == ThemeModeOption.System);
 
+            StyleOptionBtn(MatAcrylicClearBtn, s.WindowMaterial == WindowMaterialOption.AcrylicClear);
             StyleOptionBtn(MatAcrylicBtn, s.WindowMaterial == WindowMaterialOption.Acrylic);
             StyleOptionBtn(MatMicaBtn, s.WindowMaterial == WindowMaterialOption.Mica);
+            StyleOptionBtn(MatMicaAltBtn, s.WindowMaterial == WindowMaterialOption.MicaAlt);
             StyleOptionBtn(MatSolidBtn, s.WindowMaterial == WindowMaterialOption.Solid);
 
             StyleOptionBtn(TabPosTopBtn, s.TabBarPosition == TabBarPositionOption.Top);
             StyleOptionBtn(TabPosLeftBtn, s.TabBarPosition == TabBarPositionOption.Left);
             StyleOptionBtn(TabPosBottomBtn, s.TabBarPosition == TabBarPositionOption.Bottom);
+
+            StyleOptionBtn(DensityCompactBtn, s.UiDensity == UiDensityOption.Compact);
+            StyleOptionBtn(DensityNormalBtn, s.UiDensity == UiDensityOption.Normal);
+            StyleOptionBtn(DensityRelaxedBtn, s.UiDensity == UiDensityOption.Relaxed);
 
             var activeBorder = (Brush)Application.Current.Resources["AuraOnSurfaceBrush"];
             var inactiveBorder = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -239,6 +527,10 @@ namespace WebView2_WinUI3_Sample.Views
                 bool isSel = int.TryParse(btn.Tag?.ToString(), out var r) && r == s.CornerRadius;
                 StyleOptionBtn(btn, isSel);
             }
+
+            var cardCorner = new CornerRadius(Math.Clamp(s.CornerRadius, 0, 20));
+            CardAppearanceBase.CornerRadius = cardCorner;
+            CardAppearanceGlass.CornerRadius = cardCorner;
         }
 
         private static void StyleOptionBtn(Button btn, bool active)
@@ -283,6 +575,7 @@ namespace WebView2_WinUI3_Sample.Views
             if (sender is Button btn && Enum.TryParse<ThemeModeOption>(btn.Tag?.ToString(), out var mode))
             {
                 App.State.Settings.ThemeMode = mode;
+                App.State.Settings.ThemePresetId = "custom";
                 App.State.SaveSettings();
                 HighlightSelectedButtons();
             }
@@ -293,6 +586,7 @@ namespace WebView2_WinUI3_Sample.Views
             if (sender is Button btn && Enum.TryParse<WindowMaterialOption>(btn.Tag?.ToString(), out var mat))
             {
                 App.State.Settings.WindowMaterial = mat;
+                App.State.Settings.ThemePresetId = "custom";
                 App.State.SaveSettings();
                 HighlightSelectedButtons();
             }
@@ -308,11 +602,26 @@ namespace WebView2_WinUI3_Sample.Views
             }
         }
 
+        private void DensityBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && Enum.TryParse<UiDensityOption>(btn.Tag?.ToString(), out var den))
+            {
+                App.State.Settings.UiDensity = den;
+                App.State.SaveSettings();
+                HighlightSelectedButtons();
+            }
+        }
+
         private void AccentBtn_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button btn && btn.Tag is string hex)
             {
                 App.State.Settings.AccentColorHex = hex;
+                App.State.Settings.AdaptToWindowsColors = false;
+                App.State.Settings.ThemePresetId = "custom";
+                _isLoadingUi = true;
+                AdaptWindowsToggle.IsOn = false;
+                _isLoadingUi = false;
                 App.State.SaveSettings();
             }
         }
@@ -322,8 +631,51 @@ namespace WebView2_WinUI3_Sample.Views
             if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out var rad))
             {
                 App.State.Settings.CornerRadius = rad;
+                _isLoadingUi = true;
+                CornerRadiusSlider.Value = rad;
+                CornerRadiusValueText.Text = $"{rad}px";
+                _isLoadingUi = false;
                 App.State.SaveSettings();
             }
+        }
+
+        private void AppearanceSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (_isLoadingUi) return;
+            var s = App.State.Settings;
+            s.PanelOpacityPercent = (int)Math.Round(PanelOpacitySlider.Value);
+            s.BlurTintPercent = (int)Math.Round(BlurTintSlider.Value);
+            s.CornerRadius = (int)Math.Round(CornerRadiusSlider.Value);
+            PanelOpacityValueText.Text = $"{s.PanelOpacityPercent}%";
+            BlurTintValueText.Text = $"{s.BlurTintPercent}%";
+            CornerRadiusValueText.Text = $"{s.CornerRadius}px";
+            App.State.SaveSettings();
+        }
+
+        private void CustomColorBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (_isLoadingUi) return;
+            var s = App.State.Settings;
+            s.CustomBackgroundHex = CustomBgBox.Text.Trim();
+            s.CustomSurfaceHex = CustomSurfaceBox.Text.Trim();
+            s.CustomTextHex = CustomTextBox.Text.Trim();
+            s.CustomHighlightHex = CustomHighlightBox.Text.Trim();
+            s.ThemePresetId = "custom";
+            App.State.SaveSettings();
+        }
+
+        private void ClearCustomColorsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var s = App.State.Settings;
+            s.CustomBackgroundHex = string.Empty;
+            s.CustomSurfaceHex = string.Empty;
+            s.CustomTextHex = string.Empty;
+            s.CustomHighlightHex = string.Empty;
+            CustomBgBox.Text = string.Empty;
+            CustomSurfaceBox.Text = string.Empty;
+            CustomTextBox.Text = string.Empty;
+            CustomHighlightBox.Text = string.Empty;
+            App.State.SaveSettings();
         }
 
         private void SearchEngineCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -356,40 +708,39 @@ namespace WebView2_WinUI3_Sample.Views
             }
         }
 
-        private void AiSettings_LostFocus(object sender, RoutedEventArgs e)
-        {
-            if (_isLoadingUi) return;
-            App.State.Settings.AiEndpointUrl = AiEndpointBox.Text.Trim();
-            App.State.Settings.AiApiKey = AiApiKeyBox.Password;
-            App.State.Settings.AiModel = AiModelBox.Text.Trim();
-            App.State.SaveSettings();
-        }
-
         private void SettingToggle_Toggled(object sender, RoutedEventArgs e)
         {
             if (_isLoadingUi) return;
             var s = App.State.Settings;
 
-            s.Toolbar.ShowBookmarksBar = ShowBookmarksBarToggle.IsOn;
+            s.AdaptToWindowsColors = AdaptWindowsToggle.IsOn;
+            s.AccentActiveTabAndHeader = AccentHeaderToggle.IsOn;
+            s.TransparentPanels = TransparentPanelsToggle.IsOn;
+            s.ApplyCornerRadiusToViewport = ApplyRadiusViewportToggle.IsOn;
+
             s.EnableWorkspacesInTabStrip = EnableWorkspacesToggle.IsOn;
-            s.HibernateInactiveTabs = HibernateTabsToggle.IsOn;
+            s.CompactTabs = CompactTabsToggle.IsOn;
+            s.ShowCloseButtonOnInactiveTabs = ShowCloseInactiveToggle.IsOn;
             s.OpenNewTabNextToActive = OpenTabNextToggle.IsOn;
+            s.HibernateInactiveTabs = HibernateTabsToggle.IsOn;
+            s.RestoreSessionOnStartup = RestoreSessionToggle.IsOn;
             s.WarnBeforeClosingMultipleTabs = WarnClosingToggle.IsOn;
 
             s.ShowSearchEnginePickerInOmnibox = SearchPickerToggle.IsOn;
             s.SuggestHistoryBookmarksTabs = SuggestToggle.IsOn;
+            s.SelectUrlOnFocus = SelectAllFocusToggle.IsOn;
             s.HttpsOnlyMode = HttpsOnlyToggle.IsOn;
 
-            s.Toolbar.ShowBackForward = ShowBackForwardToggle.IsOn;
-            s.Toolbar.ShowHomeButton = ShowHomeBtnToggle.IsOn;
-            s.Toolbar.ShowDownloadsButton = ShowDownloadsBtnToggle.IsOn;
+            s.Toolbar.ShowTabBar = ShowTabBarToggle.IsOn;
+            s.Toolbar.ShowAddressBar = ShowAddressBarToggle.IsOn;
+            s.Toolbar.ShowBookmarksBar = ShowBookmarksBarToggle.IsOn;
             s.Toolbar.ShowSidebarRail = ShowSidebarRailToggle.IsOn;
             s.Toolbar.ShowStatusBar = ShowStatusBarToggle.IsOn;
-            s.Toolbar.ShowPageTiling = ShowPageTilingToggle.IsOn;
-            s.Toolbar.ShowScreenshotButton = ShowScreenshotBtnToggle.IsOn;
-            s.Toolbar.ShowZoomControls = ShowZoomControlsToggle.IsOn;
+            s.Toolbar.ShowStatusAdBlockCount = StatusAdBlockToggle.IsOn;
 
             s.DnsOverHttpsEnabled = DohToggle.IsOn;
+            s.BlockPopups = BlockPopupsToggle.IsOn;
+            s.SmoothScrolling = SmoothScrollingToggle.IsOn;
             s.ClearCookiesAndCacheOnExit = ClearOnExitToggle.IsOn;
             s.EnableMouseGestures = MouseGesturesToggle.IsOn;
             s.AutoCheckUpdates = AutoCheckUpdatesToggle.IsOn;

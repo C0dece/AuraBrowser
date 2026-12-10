@@ -37,6 +37,12 @@ namespace WebView2_WinUI3_Sample.Views
         public void Refresh()
         {
             var loc = App.State.Loc;
+            int r = Math.Clamp(App.State.Settings.CornerRadius, 0, 20);
+            SpeedDialSearchBorder.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(22, r + 6));
+            AddTileBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, r));
+            CustomizeToolbarBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, r));
+            AddTilePanel.CornerRadius = new CornerRadius(r);
+
             TitleText.Text = loc.T("SpeedDialTitle");
             AddTileBtnText.Text = loc.T("AddTile");
             CustomizeBtnText.Text = loc.T("CustomizeToolbar");

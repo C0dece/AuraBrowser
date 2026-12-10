@@ -14,8 +14,17 @@ namespace WebView2_WinUI3_Sample.Models
     public enum WindowMaterialOption
     {
         Acrylic,
+        AcrylicClear,
         Mica,
+        MicaAlt,
         Solid
+    }
+
+    public enum UiDensityOption
+    {
+        Compact,
+        Normal,
+        Relaxed
     }
 
     public enum TabBarPositionOption
@@ -96,6 +105,10 @@ namespace WebView2_WinUI3_Sample.Models
 
     public class ToolbarCustomization
     {
+        // Panel visibility
+        public bool ShowTabBar { get; set; } = true;
+        public bool ShowAddressBar { get; set; } = true;
+
         // Top Address Bar
         public bool ShowBackForward { get; set; } = true;
         public bool ShowHomeButton { get; set; } = true;
@@ -108,13 +121,34 @@ namespace WebView2_WinUI3_Sample.Models
         public bool ShowSidebarHistory { get; set; } = true;
         public bool ShowSidebarDownloads { get; set; } = true;
         public bool ShowSidebarNotes { get; set; } = true;
-        public bool ShowSidebarAi { get; set; } = true;
+        public bool ShowSidebarAi { get; set; } = false;
 
         // Bottom Status Bar
         public bool ShowStatusBar { get; set; } = true;
         public bool ShowPageTiling { get; set; } = true;
         public bool ShowScreenshotButton { get; set; } = true;
         public bool ShowZoomControls { get; set; } = true;
+        public bool ShowStatusAdBlockCount { get; set; } = true;
+
+        // Vivaldi-style ordered item layouts
+        public List<string> AddressBarOrder { get; set; } = DefaultAddressBarOrder();
+        public List<string> StatusBarOrder { get; set; } = DefaultStatusBarOrder();
+        public List<string> SidebarRailOrder { get; set; } = DefaultSidebarRailOrder();
+
+        public static List<string> DefaultAddressBarOrder() => new()
+        {
+            "Back", "Forward", "Reload", "Home", "Omnibox", "PinnedExtensions", "Extensions", "Downloads", "Menu"
+        };
+
+        public static List<string> DefaultStatusBarOrder() => new()
+        {
+            "SplitMode", "Screenshot", "Zoom"
+        };
+
+        public static List<string> DefaultSidebarRailOrder() => new()
+        {
+            "Bookmarks", "History", "Downloads", "Notes"
+        };
     }
 
     public class BrowserSettings
@@ -124,10 +158,22 @@ namespace WebView2_WinUI3_Sample.Models
 
         // Appearance & Window
         public ThemeModeOption ThemeMode { get; set; } = ThemeModeOption.Dark;
-        public WindowMaterialOption WindowMaterial { get; set; } = WindowMaterialOption.Acrylic;
+        public WindowMaterialOption WindowMaterial { get; set; } = WindowMaterialOption.AcrylicClear;
         public TabBarPositionOption TabBarPosition { get; set; } = TabBarPositionOption.Top;
+        public UiDensityOption UiDensity { get; set; } = UiDensityOption.Normal;
+        public string ThemePresetId { get; set; } = "aura_default";
         public string AccentColorHex { get; set; } = "#005BBF";
-        public int CornerRadius { get; set; } = 12;
+        public string CustomBackgroundHex { get; set; } = string.Empty;
+        public string CustomSurfaceHex { get; set; } = string.Empty;
+        public string CustomTextHex { get; set; } = string.Empty;
+        public string CustomHighlightHex { get; set; } = string.Empty;
+        public bool AdaptToWindowsColors { get; set; } = false;
+        public bool AccentActiveTabAndHeader { get; set; } = false;
+        public bool TransparentPanels { get; set; } = true;
+        public int PanelOpacityPercent { get; set; } = 78; // 30..100
+        public int BlurTintPercent { get; set; } = 55; // 0..100
+        public int CornerRadius { get; set; } = 12; // 0..20
+        public bool ApplyCornerRadiusToViewport { get; set; } = true;
 
         // Tabs & Workspaces
         public bool EnableWorkspacesInTabStrip { get; set; } = true;
@@ -135,6 +181,10 @@ namespace WebView2_WinUI3_Sample.Models
         public int HibernateMinutes { get; set; } = 30;
         public bool OpenNewTabNextToActive { get; set; } = true;
         public bool WarnBeforeClosingMultipleTabs { get; set; } = true;
+        public bool CompactTabs { get; set; } = false;
+        public bool ShowCloseButtonOnInactiveTabs { get; set; } = true;
+        public bool RestoreSessionOnStartup { get; set; } = true;
+        public bool ConfirmSplitAutoCreateTab { get; set; } = true;
 
         // Search & Omnibox
         public string DefaultSearchEngineId { get; set; } = "duckduckgo";
@@ -142,6 +192,7 @@ namespace WebView2_WinUI3_Sample.Models
         public bool SuggestHistoryBookmarksTabs { get; set; } = true;
         public bool HttpsOnlyMode { get; set; } = true;
         public string HomePageUrl { get; set; } = "aura://speeddial";
+        public bool SelectUrlOnFocus { get; set; } = true;
 
         // Toolbar & Panels
         public ToolbarCustomization Toolbar { get; set; } = new();
@@ -151,6 +202,8 @@ namespace WebView2_WinUI3_Sample.Models
         public bool DnsOverHttpsEnabled { get; set; } = true;
         public string DnsOverHttpsProvider { get; set; } = "Cloudflare (1.1.1.1)";
         public bool ClearCookiesAndCacheOnExit { get; set; } = false;
+        public bool BlockPopups { get; set; } = false;
+        public bool SmoothScrolling { get; set; } = true;
 
         // Shortcuts & Gestures
         public bool EnableMouseGestures { get; set; } = true;
@@ -159,7 +212,8 @@ namespace WebView2_WinUI3_Sample.Models
         public bool DeveloperModeExtensions { get; set; } = false;
         public List<string> PinnedExtensionIds { get; set; } = new();
 
-        // AI Assistant (optional user endpoint)
+        // AI Assistant (disabled by default per user request)
+        public bool EnableAiAssistant { get; set; } = false;
         public string AiEndpointUrl { get; set; } = "https://api.openai.com/v1/chat/completions";
         public string AiApiKey { get; set; } = string.Empty;
         public string AiModel { get; set; } = "gpt-4o-mini";
@@ -173,6 +227,7 @@ namespace WebView2_WinUI3_Sample.Models
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string Name { get; set; } = "Main";
         public string AccentHex { get; set; } = "#1A73E8";
+        public string IconGlyph { get; set; } = "\uE80F";
     }
 
     public class BrowserTabModel
@@ -186,6 +241,9 @@ namespace WebView2_WinUI3_Sample.Models
         public bool IsHibernated { get; set; }
         public double ZoomFactor { get; set; } = 1.0;
         public DateTime LastActiveUtc { get; set; } = DateTime.UtcNow;
+
+        [JsonIgnore]
+        public bool IsClosed { get; set; }
 
         [JsonIgnore]
         public bool CanGoBack { get; set; }

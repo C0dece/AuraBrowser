@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,6 +17,7 @@ using WebView2_WinUI3_Sample.Views;
 using Windows.Foundation;
 using Windows.Graphics;
 using Windows.System;
+using Windows.UI;
 using WinRT.Interop;
 
 namespace WebView2_WinUI3_Sample
@@ -25,18 +28,29 @@ namespace WebView2_WinUI3_Sample
         private CoreWebView2Controller? _backgroundProfileController;
         private readonly Dictionary<string, WebView2> _tabWebViews = new();
         private readonly Dictionary<string, SpeedDialView> _tabSpeedDials = new();
-        private SettingsView? _settingsView;
-        private ExtensionsView? _extensionsView;
+        private readonly Dictionary<string, SettingsView> _tabSettingsViews = new();
+        private readonly Dictionary<string, ExtensionsView> _tabExtensionsViews = new();
+        private readonly Stack<(string Title, string Url, string WorkspaceId)> _closedTabsHistory = new();
 
         private readonly List<string> _paneTabIds = new() { string.Empty, string.Empty, string.Empty, string.Empty };
+        private readonly List<Border> _activePaneBorders = new();
+        private readonly List<(FrameworkElement Host, UIElement Content)> _mountedPaneContents = new();
         private int _activePaneIndex;
         private SidebarSection _activeDrawer = SidebarSection.None;
         private bool _isUpdatingOmniboxText;
         private bool _isLoadingPermToggles;
+        private bool _isWindowClosing;
         private Point _gestureStartPoint;
         private bool _isTrackingRightGesture;
         private DispatcherTimer? _hibernateTimer;
         private string? _detectedWebStoreId;
+        private double _splitRatio = 0.5;
+
+        // Extra dynamic toolbar buttons created for Vivaldi-style customizable toolbars
+        private Button? _dynTabSearchBtn;
+        private Button? _dynSplitBtn;
+        private Button? _dynScreenshotBtn;
+        private Button? _dynSettingsBtn;
 
         public MainWindow()
         {
@@ -45,6 +59,11 @@ namespace WebView2_WinUI3_Sample
 
             try
             {
+                var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AuraBrowser.ico");
+                if (File.Exists(iconPath))
+                {
+                    AppWindow.SetIcon(iconPath);
+                }
                 AppWindow.Resize(new SizeInt32(1380, 860));
             }
             catch
@@ -62,11 +81,22 @@ namespace WebView2_WinUI3_Sample
             App.State.NotesChanged += () => DispatcherQueue.TryEnqueue(RenderNotesDrawer);
             App.State.Extensions.ExtensionsChanged += () => DispatcherQueue.TryEnqueue(RenderPinnedExtensions);
             App.State.AdBlocker.BlockedCountChanged += _ => DispatcherQueue.TryEnqueue(UpdateAdBlockStatusText);
+            App.State.Theme.WindowsColorValuesChanged += () =>
+            {
+                if (App.State.Settings.AdaptToWindowsColors || App.State.Settings.ThemeMode == ThemeModeOption.System)
+                {
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        ApplyThemeAndSettings();
+                        RenderAllChrome();
+                    });
+                }
+            };
 
             Closed += MainWindow_Closed;
-
             App.State.Extensions.ProfileInitializer = EnsureBackgroundProfileAsync;
 
+            AttachPanelContextMenus();
             InitializeEnvironmentAndSession();
             ApplyThemeAndSettings();
             ApplyLocalizedTexts();
@@ -75,6 +105,7 @@ namespace WebView2_WinUI3_Sample
 
         private async Task<CoreWebView2Profile?> EnsureBackgroundProfileAsync()
         {
+            if (_isWindowClosing) return null;
             if (_webViewEnv == null)
             {
                 var options = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true };
@@ -113,6 +144,12 @@ namespace WebView2_WinUI3_Sample
                 catch
                 {
                 }
+            }
+
+            if (!App.State.Settings.RestoreSessionOnStartup)
+            {
+                var wsId = App.State.Session.ActiveWorkspaceId;
+                App.State.Session.Tabs.RemoveAll(t => t.WorkspaceId == wsId);
             }
 
             EnsureWorkspaceHasTabs(App.State.Session.ActiveWorkspaceId);
@@ -163,11 +200,12 @@ namespace WebView2_WinUI3_Sample
             _hibernateTimer.Start();
         }
 
-        private void HibernateTab(Models.BrowserTabModel tab)
+        private void HibernateTab(BrowserTabModel tab)
         {
             tab.IsHibernated = true;
             if (_tabWebViews.Remove(tab.Id, out var wv))
             {
+                DetachFromParent(wv);
                 try { wv.Close(); } catch { }
             }
             RenderTabs();
@@ -177,6 +215,7 @@ namespace WebView2_WinUI3_Sample
         {
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (_isWindowClosing) return;
                 ApplyThemeAndSettings();
                 RenderAllChrome();
             });
@@ -186,6 +225,7 @@ namespace WebView2_WinUI3_Sample
         {
             DispatcherQueue.TryEnqueue(() =>
             {
+                if (_isWindowClosing) return;
                 ApplyLocalizedTexts();
                 RenderAllChrome();
             });
@@ -194,28 +234,28 @@ namespace WebView2_WinUI3_Sample
         private void ApplyThemeAndSettings()
         {
             var s = App.State.Settings;
+            var tb = s.Toolbar;
             App.State.Theme.ApplyToWindow(this, s);
 
-            // Tab bar placement (Top / Left / Bottom)
-            TopTabsScroller.Visibility = s.TabBarPosition == TabBarPositionOption.Top ? Visibility.Visible : Visibility.Collapsed;
-            NewTabTopBtn.Visibility = s.TabBarPosition == TabBarPositionOption.Top ? Visibility.Visible : Visibility.Collapsed;
-            LeftTabsRail.Visibility = s.TabBarPosition == TabBarPositionOption.Left ? Visibility.Visible : Visibility.Collapsed;
-            BottomTabsBar.Visibility = s.TabBarPosition == TabBarPositionOption.Bottom ? Visibility.Visible : Visibility.Collapsed;
+            // Tab bar placement & visibility
+            bool showTabs = tb.ShowTabBar;
+            TitleBarGrid.Visibility = (showTabs && s.TabBarPosition == TabBarPositionOption.Top) || s.EnableWorkspacesInTabStrip
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+            TopTabsScroller.Visibility = showTabs && s.TabBarPosition == TabBarPositionOption.Top ? Visibility.Visible : Visibility.Collapsed;
+            NewTabTopBtn.Visibility = showTabs && s.TabBarPosition == TabBarPositionOption.Top ? Visibility.Visible : Visibility.Collapsed;
+            LeftTabsRail.Visibility = showTabs && s.TabBarPosition == TabBarPositionOption.Left ? Visibility.Visible : Visibility.Collapsed;
+            BottomTabsBar.Visibility = showTabs && s.TabBarPosition == TabBarPositionOption.Bottom ? Visibility.Visible : Visibility.Collapsed;
 
-            // Workspace button visibility
+            // Address bar visibility
+            AddressToolbarGrid.Visibility = tb.ShowAddressBar ? Visibility.Visible : Visibility.Collapsed;
+
+            // Workspace button & Search engine icon visibility
             WorkspaceBtn.Visibility = s.EnableWorkspacesInTabStrip ? Visibility.Visible : Visibility.Collapsed;
-
-            // Search engine pill visibility
             SearchEnginePillBtn.Visibility = s.ShowSearchEnginePickerInOmnibox ? Visibility.Visible : Visibility.Collapsed;
 
-            // Toolbar customization
-            var tb = s.Toolbar;
-            BackBtn.Visibility = tb.ShowBackForward ? Visibility.Visible : Visibility.Collapsed;
-            ForwardBtn.Visibility = tb.ShowBackForward ? Visibility.Visible : Visibility.Collapsed;
-            HomeBtn.Visibility = tb.ShowHomeButton ? Visibility.Visible : Visibility.Collapsed;
-            DownloadsToolbarBtn.Visibility = tb.ShowDownloadsButton ? Visibility.Visible : Visibility.Collapsed;
+            // Bookmarks bar & Sidebar & Status bar
             BookmarksBar.Visibility = tb.ShowBookmarksBar ? Visibility.Visible : Visibility.Collapsed;
-
             SidebarRail.Visibility = tb.ShowSidebarRail ? Visibility.Visible : Visibility.Collapsed;
             if (!tb.ShowSidebarRail && _activeDrawer != SidebarSection.None)
             {
@@ -223,11 +263,315 @@ namespace WebView2_WinUI3_Sample
             }
 
             StatusBarGrid.Visibility = tb.ShowStatusBar ? Visibility.Visible : Visibility.Collapsed;
-            TilingSwitcherPanel.Visibility = tb.ShowPageTiling ? Visibility.Visible : Visibility.Collapsed;
-            ScreenshotStatusBtn.Visibility = tb.ShowScreenshotButton ? Visibility.Visible : Visibility.Collapsed;
-            StatusZoomPanel.Visibility = tb.ShowZoomControls ? Visibility.Visible : Visibility.Collapsed;
+            AdBlockStatusText.Visibility = tb.ShowStatusAdBlockCount ? Visibility.Visible : Visibility.Collapsed;
 
+            // Hide AI Assistant completely unless explicitly enabled
+            RailAiBtn.Visibility = s.EnableAiAssistant ? Visibility.Visible : Visibility.Collapsed;
+            if (!s.EnableAiAssistant && _activeDrawer == SidebarSection.AiAssistant)
+            {
+                SetDrawer(SidebarSection.None);
+            }
+
+            RebuildToolbarsFromConfig();
+            ApplyCornerRadiusAndDensityToShell(s);
             UpdateSearchEnginePill();
+        }
+
+        private void ApplyCornerRadiusAndDensityToShell(BrowserSettings s)
+        {
+            int r = Math.Clamp(s.CornerRadius, 0, 20);
+            int btnR = r == 0 ? 0 : Math.Min(15, Math.Max(4, r));
+            int tabR = r == 0 ? 0 : Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.75)));
+            int omniR = r == 0 ? 0 : Math.Min(18, Math.Max(4, r + 4));
+
+            var btnCorner = new CornerRadius(btnR);
+            var cardCorner = new CornerRadius(r);
+
+            OmniboxBorder.CornerRadius = new CornerRadius(omniR);
+            SearchEnginePillBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, Math.Max(4, r)));
+            SiteInfoBtn.CornerRadius = btnCorner;
+            BookmarkStarBtn.CornerRadius = btnCorner;
+            OmniboxZoomBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(11, r));
+
+            BackBtn.CornerRadius = btnCorner;
+            ForwardBtn.CornerRadius = btnCorner;
+            ReloadBtn.CornerRadius = btnCorner;
+            HomeBtn.CornerRadius = btnCorner;
+            ExtensionsToolbarBtn.CornerRadius = btnCorner;
+            DownloadsToolbarBtn.CornerRadius = btnCorner;
+            BrowserMenuBtn.CornerRadius = btnCorner;
+
+            TabSearchBtn.CornerRadius = new CornerRadius(tabR);
+            WorkspaceBtn.CornerRadius = new CornerRadius(tabR);
+            NewTabTopBtn.CornerRadius = new CornerRadius(tabR);
+            NewTabLeftBtn.CornerRadius = new CornerRadius(tabR);
+
+            RailBookmarksBtn.CornerRadius = new CornerRadius(tabR);
+            RailHistoryBtn.CornerRadius = new CornerRadius(tabR);
+            RailDownloadsBtn.CornerRadius = new CornerRadius(tabR);
+            RailNotesBtn.CornerRadius = new CornerRadius(tabR);
+            RailExtensionsBtn.CornerRadius = new CornerRadius(tabR);
+            RailSettingsBtn.CornerRadius = new CornerRadius(tabR);
+
+            FindBar.CornerRadius = cardCorner;
+            QuickCommandsOverlay.CornerRadius = cardCorner;
+            ExtensionPopupOverlay.CornerRadius = cardCorner;
+            OmniboxPopupBorder.CornerRadius = cardCorner;
+            WebStoreInstallBanner.CornerRadius = new CornerRadius(omniR);
+
+            // Vivaldi-style rounded page viewport container
+            if (s.ApplyCornerRadiusToViewport && r > 0)
+            {
+                ContentFrameBorder.CornerRadius = new CornerRadius(Math.Min(16, r));
+                ContentFrameBorder.Margin = new Thickness(4, 2, 4, 4);
+                ContentFrameBorder.BorderThickness = new Thickness(1);
+                ContentFrameBorder.BorderBrush = (Brush)Application.Current.Resources["AuraOutlineVariantBrush"];
+            }
+            else
+            {
+                ContentFrameBorder.CornerRadius = new CornerRadius(0);
+                ContentFrameBorder.Margin = new Thickness(0);
+                ContentFrameBorder.BorderThickness = new Thickness(0);
+            }
+
+            // UI Density scaling
+            double toolbarHeight = s.UiDensity switch
+            {
+                UiDensityOption.Compact => 36,
+                UiDensityOption.Relaxed => 46,
+                _ => 42
+            };
+            TitleBarGrid.Height = toolbarHeight;
+            AddressToolbarGrid.Height = toolbarHeight;
+            BookmarksBar.Height = s.UiDensity == UiDensityOption.Compact ? 24 : (s.UiDensity == UiDensityOption.Relaxed ? 32 : 28);
+            StatusBarGrid.Height = s.UiDensity == UiDensityOption.Compact ? 24 : 28;
+            OmniboxBorder.Height = s.UiDensity == UiDensityOption.Compact ? 28 : 32;
+
+            UpdatePaneHighlightBorders();
+        }
+
+        private void RebuildToolbarsFromConfig()
+        {
+            var tb = App.State.Settings.Toolbar;
+            var res = Application.Current.Resources;
+            var fg = (Brush)res["AuraOnSurfaceBrush"];
+            var borderMute = (Brush)res["AuraOutlineVariantBrush"];
+
+            // Clear all containers directly (no intermediate reparenting to parking)
+            var knownAddressControls = new FrameworkElement[]
+            {
+                BackBtn, ForwardBtn, ReloadBtn, HomeBtn, PinnedExtensionsPanel, ExtensionsToolbarBtn, DownloadsToolbarBtn, BrowserMenuBtn
+            };
+            foreach (var c in knownAddressControls)
+            {
+                AddressControlsParking.Children.Remove(c);
+                AddressLeftCluster.Children.Remove(c);
+                AddressRightCluster.Children.Remove(c);
+                DetachFromParent(c);
+            }
+            foreach (var extra in new FrameworkElement?[] { _dynTabSearchBtn, _dynSplitBtn, _dynScreenshotBtn, _dynSettingsBtn })
+            {
+                if (extra != null)
+                {
+                    AddressLeftCluster.Children.Remove(extra);
+                    AddressRightCluster.Children.Remove(extra);
+                    DetachFromParent(extra);
+                }
+            }
+
+            AddressLeftCluster.Children.Clear();
+            AddressRightCluster.Children.Clear();
+
+            var order = tb.AddressBarOrder ?? ToolbarCustomization.DefaultAddressBarOrder();
+            bool passedOmnibox = false;
+            var addedTokens = new HashSet<string>();
+
+            foreach (var token in order)
+            {
+                if (token == "Omnibox")
+                {
+                    passedOmnibox = true;
+                    continue;
+                }
+
+                if (token != "Separator" && token != "FlexibleSpace" && !addedTokens.Add(token))
+                {
+                    continue;
+                }
+
+                var target = passedOmnibox ? AddressRightCluster : AddressLeftCluster;
+
+                FrameworkElement? item = token switch
+                {
+                    "Back" when tb.ShowBackForward => BackBtn,
+                    "Forward" when tb.ShowBackForward => ForwardBtn,
+                    "Reload" => ReloadBtn,
+                    "Home" when tb.ShowHomeButton => HomeBtn,
+                    "PinnedExtensions" => PinnedExtensionsPanel,
+                    "Extensions" => ExtensionsToolbarBtn,
+                    "Downloads" when tb.ShowDownloadsButton => DownloadsToolbarBtn,
+                    "Menu" => BrowserMenuBtn,
+                    "Separator" => new Border { Width = 1, Height = 18, Margin = new Thickness(4, 0, 4, 0), Background = borderMute, VerticalAlignment = VerticalAlignment.Center },
+                    "FlexibleSpace" => new Border { Width = 18, Height = 1, Background = new SolidColorBrush(Colors.Transparent) },
+                    "SplitMode" => EnsureExtraBtn(ref _dynSplitBtn, "\uE8A9", App.State.Loc.T("Split"), () => CycleSplitMode(), fg),
+                    "Screenshot" => EnsureExtraBtn(ref _dynScreenshotBtn, "\uE722", App.State.Loc.T("Screenshot"), () => ScreenshotBtn_Click(this, new RoutedEventArgs()), fg),
+                    "Settings" => EnsureExtraBtn(ref _dynSettingsBtn, "\uE713", App.State.Loc.T("Settings"), () => OpenNewTab("aura://settings"), fg),
+                    "TabSearch" => EnsureExtraBtn(ref _dynTabSearchBtn, "\uE721", App.State.Loc.T("TabSearchPlaceholder"), () => ToggleQuickCommands(), fg),
+                    _ => null
+                };
+
+                if (item != null)
+                {
+                    target.Children.Add(item);
+                }
+            }
+
+            // Status bar items
+            foreach (var c in new FrameworkElement[] { TilingSwitcherPanel, ScreenshotStatusBtn, StatusZoomPanel })
+            {
+                StatusControlsParking.Children.Remove(c);
+                StatusRightCluster.Children.Remove(c);
+                DetachFromParent(c);
+            }
+            StatusRightCluster.Children.Clear();
+
+            var statusOrder = tb.StatusBarOrder ?? ToolbarCustomization.DefaultStatusBarOrder();
+            var addedStatus = new HashSet<string>();
+            foreach (var token in statusOrder)
+            {
+                if (token != "Separator" && !addedStatus.Add(token)) continue;
+                FrameworkElement? item = token switch
+                {
+                    "SplitMode" when tb.ShowPageTiling => TilingSwitcherPanel,
+                    "Screenshot" when tb.ShowScreenshotButton => ScreenshotStatusBtn,
+                    "Zoom" when tb.ShowZoomControls => StatusZoomPanel,
+                    "Separator" => new Border { Width = 1, Height = 14, Margin = new Thickness(4, 0, 4, 0), Background = borderMute, VerticalAlignment = VerticalAlignment.Center },
+                    _ => null
+                };
+                if (item != null)
+                {
+                    StatusRightCluster.Children.Add(item);
+                }
+            }
+
+            // Sidebar rail order & item visibility
+            var railMap = new Dictionary<string, (Button Btn, bool Visible)>
+            {
+                ["Bookmarks"] = (RailBookmarksBtn, tb.ShowSidebarBookmarks),
+                ["History"] = (RailHistoryBtn, tb.ShowSidebarHistory),
+                ["Downloads"] = (RailDownloadsBtn, tb.ShowSidebarDownloads),
+                ["Notes"] = (RailNotesBtn, tb.ShowSidebarNotes),
+            };
+            foreach (var kv in railMap)
+            {
+                SidebarRailTopPanel.Children.Remove(kv.Value.Btn);
+                DetachFromParent(kv.Value.Btn);
+            }
+            SidebarRailTopPanel.Children.Remove(RailAiBtn);
+            DetachFromParent(RailAiBtn);
+            SidebarRailTopPanel.Children.Clear();
+
+            var railOrder = tb.SidebarRailOrder ?? ToolbarCustomization.DefaultSidebarRailOrder();
+            foreach (var token in railOrder)
+            {
+                if (railMap.TryGetValue(token, out var entry) && entry.Visible && !SidebarRailTopPanel.Children.Contains(entry.Btn))
+                {
+                    SidebarRailTopPanel.Children.Add(entry.Btn);
+                }
+            }
+            if (App.State.Settings.EnableAiAssistant)
+            {
+                SidebarRailTopPanel.Children.Add(RailAiBtn);
+            }
+        }
+
+        private Button EnsureExtraBtn(ref Button? field, string glyph, string tooltip, Action onClick, Brush fg)
+        {
+            if (field == null)
+            {
+                field = new Button
+                {
+                    Content = new FontIcon { Glyph = glyph, FontSize = 13 },
+                    Width = 30,
+                    Height = 30,
+                    Padding = new Thickness(0),
+                    Background = new SolidColorBrush(Colors.Transparent),
+                    BorderThickness = new Thickness(0)
+                };
+                field.Click += (_, _) => onClick();
+            }
+            field.Foreground = fg;
+            int r = App.State.Settings.CornerRadius;
+            field.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(15, Math.Max(4, r)));
+            SetBtnTooltip(field, tooltip);
+            return field;
+        }
+
+        private void AttachPanelContextMenus()
+        {
+            MenuFlyout BuildPanelFlyout(string panelId)
+            {
+                var loc = App.State.Loc;
+                var menu = new MenuFlyout();
+
+                void AddToggle(string text, Func<bool> getVal, Action<bool> setVal)
+                {
+                    var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = getVal() };
+                    item.Click += (_, _) =>
+                    {
+                        setVal(!getVal());
+                        App.State.SaveSettings();
+                    };
+                    menu.Items.Add(item);
+                }
+
+                menu.Opening += (_, _) =>
+                {
+                    menu.Items.Clear();
+                    var tb = App.State.Settings.Toolbar;
+
+                    AddToggle(loc.T("ShowTabBar"), () => tb.ShowTabBar, v => tb.ShowTabBar = v);
+                    AddToggle(loc.T("ShowAddressBar"), () => tb.ShowAddressBar, v => tb.ShowAddressBar = v);
+                    AddToggle(loc.T("ShowBookmarksBar"), () => tb.ShowBookmarksBar, v => tb.ShowBookmarksBar = v);
+                    AddToggle(loc.T("ShowSidebarRail"), () => tb.ShowSidebarRail, v => tb.ShowSidebarRail = v);
+                    AddToggle(loc.T("ShowStatusBar"), () => tb.ShowStatusBar, v => tb.ShowStatusBar = v);
+
+                    var posSub = new MenuFlyoutSubItem { Text = loc.T("TabBarPosition") };
+                    foreach (var pos in new[] { TabBarPositionOption.Top, TabBarPositionOption.Left, TabBarPositionOption.Bottom })
+                    {
+                        var pi = new ToggleMenuFlyoutItem
+                        {
+                            Text = loc.T(pos.ToString()),
+                            IsChecked = App.State.Settings.TabBarPosition == pos
+                        };
+                        pi.Click += (_, _) =>
+                        {
+                            App.State.Settings.TabBarPosition = pos;
+                            App.State.SaveSettings();
+                        };
+                        posSub.Items.Add(pi);
+                    }
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                    menu.Items.Add(posSub);
+
+                    var editItem = new MenuFlyoutItem
+                    {
+                        Text = loc.T("EditToolbar"),
+                        Icon = new FontIcon { Glyph = "\uE70F" }
+                    };
+                    editItem.Click += (_, _) => OpenNewTab($"aura://settings#toolbar:{panelId}");
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                    menu.Items.Add(editItem);
+                };
+
+                return menu;
+            }
+
+            TitleBarGrid.ContextFlyout = BuildPanelFlyout("tabbar");
+            AddressToolbarGrid.ContextFlyout = BuildPanelFlyout("address");
+            BookmarksBar.ContextFlyout = BuildPanelFlyout("bookmarks");
+            SidebarRail.ContextFlyout = BuildPanelFlyout("sidebar");
+            StatusBarGrid.ContextFlyout = BuildPanelFlyout("status");
         }
 
         private void ApplyLocalizedTexts()
@@ -253,6 +597,11 @@ namespace WebView2_WinUI3_Sample
             HistoryFilterBox.PlaceholderText = loc.T("FilterPlaceholder");
             DrawerOpenDownloadsFolderBtn.Content = loc.T("OpenFolder");
             DrawerClearDownloadsBtn.Content = loc.T("ClearDownloads");
+            DownloadsFlyoutTitle.Text = loc.T("RecentDownloads");
+            FlyoutOpenDownloadsFolderBtn.Content = loc.T("OpenFolder");
+            FlyoutClearDownloadsBtn.Content = loc.T("ClearDownloads");
+            DownloadsFlyoutEmptyText.Text = loc.T("NoDownloadsYet");
+
             NoteTitleBox.PlaceholderText = loc.T("TitleLabel");
             NoteContentBox.PlaceholderText = loc.T("NotePlaceholder");
             SaveNoteBtn.Content = loc.T("NewNote");
@@ -292,12 +641,10 @@ namespace WebView2_WinUI3_Sample
             SetBtnTooltip(RailHistoryBtn, loc.T("History"));
             SetBtnTooltip(RailDownloadsBtn, loc.T("Downloads"));
             SetBtnTooltip(RailNotesBtn, loc.T("Notes"));
-            SetBtnTooltip(RailAiBtn, loc.T("AiAssistant"));
             SetBtnTooltip(RailExtensionsBtn, loc.T("Extensions"));
             SetBtnTooltip(RailSettingsBtn, loc.T("Settings"));
 
             BuildMainMenuFlyout();
-            BuildSearchEngineMenu();
             UpdateAdBlockStatusText();
             UpdateDrawerTitle();
         }
@@ -328,12 +675,13 @@ namespace WebView2_WinUI3_Sample
 
         private async void MainWindow_Closed(object sender, WindowEventArgs args)
         {
+            _isWindowClosing = true;
             _hibernateTimer?.Stop();
             App.State.SaveSession();
 
             if (App.State.Settings.ClearCookiesAndCacheOnExit)
             {
-                foreach (var wv in _tabWebViews.Values)
+                foreach (var wv in _tabWebViews.Values.ToList())
                 {
                     try
                     {
@@ -348,8 +696,9 @@ namespace WebView2_WinUI3_Sample
                 }
             }
 
-            foreach (var wv in _tabWebViews.Values)
+            foreach (var wv in _tabWebViews.Values.ToList())
             {
+                DetachFromParent(wv);
                 try { wv.Close(); } catch { }
             }
             _tabWebViews.Clear();
@@ -368,6 +717,11 @@ namespace WebView2_WinUI3_Sample
             {
                 e.Handled = true;
                 ToggleQuickCommands();
+            }
+            else if (ctrl && shift && e.Key == VirtualKey.T)
+            {
+                e.Handled = true;
+                ReopenClosedTab();
             }
             else if (ctrl && e.Key == VirtualKey.T)
             {
@@ -412,26 +766,27 @@ namespace WebView2_WinUI3_Sample
                 QuickCommandsOverlay.Visibility = Visibility.Collapsed;
                 OmniboxPopup.IsOpen = false;
                 ExtensionPopupOverlay.Visibility = Visibility.Collapsed;
+                ShowDragDropOverlay(false);
             }
         }
 
-        private void RootGrid_PointerPressed(object sender, PointerRoutedEventArgs e)
+        private void ContentArea_PointerPressed(object sender, PointerRoutedEventArgs e)
         {
             if (!App.State.Settings.EnableMouseGestures) return;
-            var props = e.GetCurrentPoint(RootGrid).Properties;
+            var props = e.GetCurrentPoint(ContentFrameBorder).Properties;
             if (props.IsRightButtonPressed)
             {
                 _isTrackingRightGesture = true;
-                _gestureStartPoint = e.GetCurrentPoint(RootGrid).Position;
+                _gestureStartPoint = e.GetCurrentPoint(ContentFrameBorder).Position;
             }
         }
 
-        private void RootGrid_PointerReleased(object sender, PointerRoutedEventArgs e)
+        private void ContentArea_PointerReleased(object sender, PointerRoutedEventArgs e)
         {
             if (!_isTrackingRightGesture || !App.State.Settings.EnableMouseGestures) return;
             _isTrackingRightGesture = false;
 
-            var end = e.GetCurrentPoint(RootGrid).Position;
+            var end = e.GetCurrentPoint(ContentFrameBorder).Position;
             var dx = end.X - _gestureStartPoint.X;
             var dy = end.Y - _gestureStartPoint.Y;
             if (Math.Abs(dx) < 60 && Math.Abs(dy) < 60) return;

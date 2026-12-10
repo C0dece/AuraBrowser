@@ -5,25 +5,27 @@
 
     <Grid x:Name="RootGrid"
           Background="{StaticResource AuraWindowFrameBrush}"
-          KeyDown="RootGrid_KeyDown"
-          PointerPressed="RootGrid_PointerPressed"
-          PointerReleased="RootGrid_PointerReleased">
+          KeyDown="RootGrid_KeyDown">
         <Grid.RowDefinitions>
-            <RowDefinition Height="42" />    <!-- 0: TitleBar + Top TabStrip -->
-            <RowDefinition Height="42" />    <!-- 1: Address & Action Toolbar -->
+            <RowDefinition Height="Auto" />  <!-- 0: TitleBar + Top TabStrip -->
+            <RowDefinition Height="Auto" />  <!-- 1: Address & Action Toolbar -->
             <RowDefinition Height="Auto" />  <!-- 2: Bookmarks Bar -->
             <RowDefinition Height="*" />     <!-- 3: Body (Left Tabs + Sidebar Rail + Drawer + Content) -->
-            <RowDefinition Height="Auto" />  <!-- 4: Bottom TabStrip (when TabBarPosition == Bottom) -->
+            <RowDefinition Height="Auto" />  <!-- 4: Bottom TabStrip -->
             <RowDefinition Height="Auto" />  <!-- 5: Status Bar -->
         </Grid.RowDefinitions>
 
         <!-- 0. Top TitleBar & Tab Strip -->
         <Grid x:Name="TitleBarGrid"
               Grid.Row="0"
+              Height="42"
               Background="{StaticResource AuraTitleBarBrush}"
               BorderBrush="{StaticResource AuraOutlineVariantBrush}"
               BorderThickness="0,0,0,1"
-              Padding="8,0,140,0">
+              Padding="8,0,140,0"
+              AllowDrop="True"
+              DragOver="TabBar_DragOver"
+              Drop="TabBar_Drop">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -74,11 +76,11 @@
                 </Button.Flyout>
             </Button>
 
-            <!-- Workspace Switcher Button -->
+            <!-- Workspace Switcher Button (uses icon instead of colored dot) -->
             <Button x:Name="WorkspaceBtn"
                     Grid.Column="1"
                     Height="28"
-                    Padding="10,0"
+                    Padding="9,0"
                     CornerRadius="8"
                     Background="{StaticResource AuraSurfaceHighBrush}"
                     BorderBrush="{StaticResource AuraOutlineVariantBrush}"
@@ -87,14 +89,14 @@
                     VerticalAlignment="Center"
                     Margin="0,0,8,0">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Ellipse x:Name="WorkspaceDot" Width="8" Height="8" Fill="{StaticResource AuraPrimaryBrush}" />
-                    <TextBlock x:Name="WorkspaceNameText" Text="Main" FontSize="12" FontWeight="SemiBold" />
-                    <TextBlock x:Name="WorkspaceTabCountText" Text="1" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
-                    <FontIcon Glyph="&#xE70D;" FontSize="10" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
+                    <FontIcon x:Name="WorkspaceIcon" Glyph="&#xE80F;" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="WorkspaceNameText" Text="Main" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock x:Name="WorkspaceTabCountText" Text="1" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                    <FontIcon Glyph="&#xE70D;" FontSize="9" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" VerticalAlignment="Center" />
                 </StackPanel>
                 <Button.Flyout>
                     <Flyout x:Name="WorkspacesFlyout" Placement="BottomEdgeAlignedLeft" Opening="WorkspacesFlyout_Opening">
-                        <StackPanel Width="260" Spacing="10">
+                        <StackPanel Width="272" Spacing="10">
                             <TextBlock x:Name="WorkspacesFlyoutTitle" FontSize="14" FontWeight="SemiBold" />
                             <ItemsControl x:Name="WorkspacesListControl">
                                 <ItemsControl.ItemTemplate>
@@ -107,17 +109,22 @@
                                             <Button Tag="{Binding Id}"
                                                     Click="SwitchWorkspace_Click"
                                                     HorizontalAlignment="Stretch"
-                                                    HorizontalContentAlignment="Left"
+                                                    HorizontalContentAlignment="Stretch"
                                                     CornerRadius="8"
                                                     Padding="10,7"
                                                     Background="{Binding CardBackground}"
                                                     BorderThickness="0">
-                                                <Grid HorizontalAlignment="Stretch">
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <Ellipse Width="8" Height="8" Fill="{Binding DotBrush}" />
-                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" />
-                                                    </StackPanel>
-                                                    <TextBlock Text="{Binding TabCountText}" FontSize="11" HorizontalAlignment="Right" Opacity="0.75" />
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <FontIcon Grid.Column="0" Glyph="{Binding IconGlyph}" FontSize="13" Foreground="{Binding AccentBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <Border Grid.Column="2" Background="{StaticResource AuraSurfaceLowestBrush}" CornerRadius="6" Padding="6,1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding TabCountText}" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
+                                                    </Border>
                                                 </Grid>
                                             </Button>
                                             <Button Grid.Column="1"
@@ -125,6 +132,7 @@
                                                     Visibility="{Binding DeleteVisibility}"
                                                     Click="DeleteWorkspace_Click"
                                                     Width="28" Height="28" Padding="0"
+                                                    CornerRadius="8"
                                                     Background="Transparent" BorderThickness="0">
                                                 <FontIcon Glyph="&#xE711;" FontSize="11" />
                                             </Button>
@@ -133,20 +141,30 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
-                            <Grid ColumnSpacing="6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="NewWorkspaceNameBox" />
-                                <Button x:Name="AddWorkspaceBtn"
-                                        Grid.Column="1"
-                                        Click="AddWorkspaceBtn_Click"
-                                        Background="{StaticResource AuraPrimaryBrush}"
-                                        Foreground="{StaticResource AuraOnPrimaryBrush}"
-                                        CornerRadius="8"
-                                        Padding="10,6" />
-                            </Grid>
+                            <StackPanel Spacing="6">
+                                <StackPanel x:Name="NewWorkspaceIconPicker" Orientation="Horizontal" Spacing="4">
+                                    <Button Tag="&#xE80F;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE80F;" FontSize="12" /></Button>
+                                    <Button Tag="&#xE821;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE821;" FontSize="12" /></Button>
+                                    <Button Tag="&#xE943;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE943;" FontSize="12" /></Button>
+                                    <Button Tag="&#xE774;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE774;" FontSize="12" /></Button>
+                                    <Button Tag="&#xE734;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE734;" FontSize="12" /></Button>
+                                    <Button Tag="&#xE7FC;" Click="WorkspaceNewIcon_Click" Width="28" Height="28" Padding="0" CornerRadius="6"><FontIcon Glyph="&#xE7FC;" FontSize="12" /></Button>
+                                </StackPanel>
+                                <Grid ColumnSpacing="6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewWorkspaceNameBox" />
+                                    <Button x:Name="AddWorkspaceBtn"
+                                            Grid.Column="1"
+                                            Click="AddWorkspaceBtn_Click"
+                                            Background="{StaticResource AuraPrimaryBrush}"
+                                            Foreground="{StaticResource AuraOnPrimaryBrush}"
+                                            CornerRadius="8"
+                                            Padding="10,6" />
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
                     </Flyout>
                 </Button.Flyout>
@@ -183,18 +201,21 @@
             </Grid>
         </Grid>
 
-        <!-- 1. Address & Action Toolbar -->
-        <Grid Grid.Row="1"
+        <!-- 1. Address & Action Toolbar (Vivaldi-customizable item order) -->
+        <Grid x:Name="AddressToolbarGrid"
+              Grid.Row="1"
+              Height="42"
               Background="{StaticResource AuraToolbarBrush}"
               BorderBrush="{StaticResource AuraOutlineVariantBrush}"
               BorderThickness="0,0,0,1"
               Padding="10,0"
-              ColumnSpacing="8">
+              ColumnSpacing="6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+
             <ProgressBar x:Name="PageLoadProgressBar"
                          Grid.ColumnSpan="3"
                          IsIndeterminate="True"
@@ -205,24 +226,12 @@
                          Foreground="{StaticResource AuraPrimaryBrush}"
                          Background="Transparent" />
 
-            <!-- Navigation cluster -->
-            <StackPanel x:Name="NavClusterPanel" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                <Button x:Name="BackBtn" Click="BackBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
-                    <FontIcon Glyph="&#xE72B;" FontSize="13" />
-                </Button>
-                <Button x:Name="ForwardBtn" Click="ForwardBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
-                    <FontIcon Glyph="&#xE72A;" FontSize="13" />
-                </Button>
-                <Button x:Name="ReloadBtn" Click="ReloadBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
-                    <FontIcon x:Name="ReloadIcon" Glyph="&#xE72C;" FontSize="13" />
-                </Button>
-                <Button x:Name="HomeBtn" Click="HomeBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
-                    <FontIcon Glyph="&#xE80F;" FontSize="13" />
-                </Button>
-            </StackPanel>
+            <!-- Dynamic Left Cluster -->
+            <StackPanel x:Name="AddressLeftCluster" Grid.Column="0" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" />
 
-            <!-- Pill-shaped Omnibox -->
-            <Border Grid.Column="1"
+            <!-- Omnibox (icon-only search selector + vertically centered TextBox) -->
+            <Border x:Name="OmniboxBorder"
+                    Grid.Column="1"
                     Height="32"
                     CornerRadius="16"
                     Background="{StaticResource AuraSurfaceLowestBrush}"
@@ -230,7 +239,7 @@
                     BorderThickness="1"
                     Padding="4,0,6,0"
                     VerticalAlignment="Center">
-                <Grid ColumnSpacing="6">
+                <Grid ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
@@ -239,23 +248,24 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Search Engine Selector Pill -->
+                    <!-- Search Engine Selector (icon + chevron, no text label) -->
                     <Button x:Name="SearchEnginePillBtn"
                             Grid.Column="0"
                             Height="24"
-                            Padding="10,0"
+                            Padding="5,0,5,0"
                             CornerRadius="12"
                             Background="{StaticResource AuraSurfaceHighBrush}"
                             BorderBrush="{StaticResource AuraOutlineVariantBrush}"
                             BorderThickness="1"
                             Foreground="{StaticResource AuraOnSurfaceBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse x:Name="SearchEngineDot" Width="8" Height="8" Fill="#DE5833" />
-                            <TextBlock x:Name="SearchEnginePillText" Text="DuckDuckGo" FontSize="11" FontWeight="SemiBold" />
-                            <FontIcon Glyph="&#xE70D;" FontSize="9" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <ContentPresenter x:Name="SearchEngineIconHost" Width="16" Height="16" VerticalAlignment="Center" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="8" VerticalAlignment="Center" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
                         </StackPanel>
                         <Button.Flyout>
-                            <MenuFlyout x:Name="SearchEngineMenuFlyout" />
+                            <Flyout x:Name="SearchEngineFlyout" Placement="BottomEdgeAlignedLeft" Opening="SearchEngineFlyout_Opening">
+                                <StackPanel x:Name="SearchEngineFlyoutPanel" Width="210" Spacing="4" />
+                            </Flyout>
                         </Button.Flyout>
                     </Button>
 
@@ -298,13 +308,9 @@
                     </Button>
 
                     <!-- Omnibox Input + Autocomplete Popup -->
-                    <Grid Grid.Column="2">
+                    <Grid Grid.Column="2" VerticalAlignment="Center">
                         <TextBox x:Name="AddressBar"
-                                 BorderThickness="0"
-                                 Background="Transparent"
-                                 VerticalAlignment="Center"
-                                 FontSize="13"
-                                 Padding="2,2"
+                                 Style="{StaticResource AuraOmniboxTextBoxStyle}"
                                  GotFocus="AddressBar_GotFocus"
                                  LostFocus="AddressBar_LostFocus"
                                  TextChanged="AddressBar_TextChanged"
@@ -374,8 +380,24 @@
                 </Grid>
             </Border>
 
-            <!-- Right Action Cluster: Pinned Extensions + Downloads + Menu -->
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <!-- Dynamic Right Cluster -->
+            <StackPanel x:Name="AddressRightCluster" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+
+            <!-- Hidden/Reusable Controls Pool (placed dynamically into AddressLeftCluster / AddressRightCluster / StatusRightCluster) -->
+            <StackPanel x:Name="AddressControlsParking" Visibility="Collapsed">
+                <Button x:Name="BackBtn" Click="BackBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
+                    <FontIcon Glyph="&#xE72B;" FontSize="13" />
+                </Button>
+                <Button x:Name="ForwardBtn" Click="ForwardBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
+                    <FontIcon Glyph="&#xE72A;" FontSize="13" />
+                </Button>
+                <Button x:Name="ReloadBtn" Click="ReloadBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
+                    <FontIcon x:Name="ReloadIcon" Glyph="&#xE72C;" FontSize="13" />
+                </Button>
+                <Button x:Name="HomeBtn" Click="HomeBtn_Click" Width="30" Height="30" Padding="0" CornerRadius="15" Background="Transparent" BorderThickness="0" Foreground="{StaticResource AuraOnSurfaceBrush}">
+                    <FontIcon Glyph="&#xE80F;" FontSize="13" />
+                </Button>
+
                 <ItemsControl x:Name="PinnedExtensionsPanel">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -408,14 +430,56 @@
                     <FontIcon Glyph="&#xEA86;" FontSize="13" />
                 </Button>
 
+                <!-- Downloads button with Right-Side Dropdown Flyout (NOT opening left drawer!) -->
                 <Button x:Name="DownloadsToolbarBtn"
-                        Click="DownloadsToolbarBtn_Click"
                         Width="30" Height="30" Padding="0"
                         CornerRadius="15"
                         Background="Transparent"
                         BorderThickness="0"
                         Foreground="{StaticResource AuraOnSurfaceBrush}">
                     <FontIcon x:Name="DownloadsToolbarIcon" Glyph="&#xE896;" FontSize="13" />
+                    <Button.Flyout>
+                        <Flyout x:Name="DownloadsFlyout" Placement="BottomEdgeAlignedRight" Opening="DownloadsFlyout_Opening">
+                            <StackPanel Width="390" Spacing="10">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="DownloadsFlyoutTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="FlyoutOpenDownloadsFolderBtn" Click="DrawerOpenDownloadsFolderBtn_Click" Padding="10,4" CornerRadius="6" FontSize="11" Background="{StaticResource AuraSurfaceHighBrush}" />
+                                        <Button x:Name="FlyoutClearDownloadsBtn" Click="DrawerClearDownloadsBtn_Click" Padding="10,4" CornerRadius="6" FontSize="11" Background="{StaticResource AuraSurfaceHighBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                                <TextBlock x:Name="DownloadsFlyoutEmptyText" FontSize="12" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" HorizontalAlignment="Center" Margin="0,12" />
+                                <ScrollViewer MaxHeight="340" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl x:Name="FlyoutDownloadsList">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Margin="0,0,0,6" Background="{StaticResource AuraSurfaceHighBrush}" CornerRadius="8" Padding="10,8">
+                                                    <Grid ColumnSpacing="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <FontIcon Glyph="&#xE896;" FontSize="14" Foreground="{StaticResource AuraPrimaryBrush}" VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="1" Spacing="2">
+                                                            <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding StatusDisplay}" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="2" Tag="{Binding FilePath}" Click="OpenDownloadedFile_Click" Content="{Binding OpenButtonText}" FontSize="11" Padding="8,4" CornerRadius="6" Visibility="{Binding OpenVisibility}" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
 
                 <Button x:Name="BrowserMenuBtn"
@@ -448,9 +512,9 @@
         <!-- 3. Main Body -->
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" /> <!-- Left Vertical Tab Strip (when TabBarPosition == Left) -->
+                <ColumnDefinition Width="Auto" /> <!-- Left Vertical Tab Strip -->
                 <ColumnDefinition Width="Auto" /> <!-- Left Sidebar Rail (42px) -->
-                <ColumnDefinition Width="Auto" /> <!-- Docked Sidebar Drawer (280px) -->
+                <ColumnDefinition Width="Auto" /> <!-- Docked Sidebar Drawer (288px) -->
                 <ColumnDefinition Width="*" />    <!-- WebView2 / Split Tiling Host -->
             </Grid.ColumnDefinitions>
 
@@ -462,7 +526,10 @@
                     Background="{StaticResource AuraSurfaceLowBrush}"
                     BorderBrush="{StaticResource AuraOutlineVariantBrush}"
                     BorderThickness="0,0,1,0"
-                    Padding="8">
+                    Padding="8"
+                    AllowDrop="True"
+                    DragOver="TabBar_DragOver"
+                    Drop="TabBar_Drop">
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -489,7 +556,7 @@
                     BorderThickness="0,0,1,0"
                     Padding="0,8">
                 <Grid>
-                    <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <StackPanel x:Name="SidebarRailTopPanel" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Top">
                         <Button x:Name="RailBookmarksBtn" Tag="Bookmarks" Click="RailBtn_Click" Width="32" Height="32" Padding="0" CornerRadius="8" BorderThickness="0">
                             <FontIcon Glyph="&#xE728;" FontSize="14" />
                         </Button>
@@ -502,7 +569,8 @@
                         <Button x:Name="RailNotesBtn" Tag="Notes" Click="RailBtn_Click" Width="32" Height="32" Padding="0" CornerRadius="8" BorderThickness="0">
                             <FontIcon Glyph="&#xE70B;" FontSize="14" />
                         </Button>
-                        <Button x:Name="RailAiBtn" Tag="AiAssistant" Click="RailBtn_Click" Width="32" Height="32" Padding="0" CornerRadius="8" BorderThickness="0">
+                        <!-- AI Assistant disabled by default per user request -->
+                        <Button x:Name="RailAiBtn" Tag="AiAssistant" Click="RailBtn_Click" Width="32" Height="32" Padding="0" CornerRadius="8" BorderThickness="0" Visibility="Collapsed">
                             <FontIcon Glyph="&#xE99A;" FontSize="14" />
                         </Button>
                     </StackPanel>
@@ -518,7 +586,7 @@
                 </Grid>
             </Border>
 
-            <!-- Docked Sidebar Drawer (280px) -->
+            <!-- Docked Sidebar Drawer (288px) -->
             <Border x:Name="SidebarDrawer"
                     Grid.Column="2"
                     Visibility="Collapsed"
@@ -539,7 +607,7 @@
                         </Button>
                     </Grid>
 
-                    <!-- Bookmarks Drawer -->
+                    <!-- Bookmarks Drawer (draggable directly into Split!) -->
                     <Grid x:Name="DrawerBookmarks" Grid.Row="1" Visibility="Collapsed" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -555,7 +623,17 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Button Tag="{Binding Url}" Click="DrawerUrl_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" CornerRadius="8" Padding="10,7" Background="{StaticResource AuraSurfaceHighBrush}" BorderThickness="0">
+                                            <Button Tag="{Binding Url}"
+                                                    Click="DrawerUrl_Click"
+                                                    CanDrag="True"
+                                                    DragStarting="BookmarkItem_DragStarting"
+                                                    DropCompleted="BookmarkItem_DropCompleted"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    CornerRadius="8"
+                                                    Padding="10,7"
+                                                    Background="{StaticResource AuraSurfaceHighBrush}"
+                                                    BorderThickness="0">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding Url}" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextTrimming="CharacterEllipsis" />
@@ -596,7 +674,7 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <!-- Downloads Drawer -->
+                    <!-- Downloads Drawer (kept for sidebar rail access) -->
                     <Grid x:Name="DrawerDownloads" Grid.Row="1" Visibility="Collapsed" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -660,7 +738,7 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <!-- AI Assistant Drawer -->
+                    <!-- AI Assistant Drawer (disabled) -->
                     <Grid x:Name="DrawerAi" Grid.Row="1" Visibility="Collapsed" RowSpacing="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -699,119 +777,130 @@
                 </Grid>
             </Border>
 
-            <!-- Content Tiling Area + Overlays -->
-            <Grid Grid.Column="3">
-                <Grid x:Name="ContentTilingGrid" Background="{StaticResource AuraBackgroundBrush}" />
+            <!-- Content Tiling Area + Vivaldi Rounded Frame + Drag-to-Split Overlay -->
+            <Border x:Name="ContentFrameBorder"
+                    Grid.Column="3"
+                    Background="{StaticResource AuraBackgroundBrush}"
+                    PointerPressed="ContentArea_PointerPressed"
+                    PointerReleased="ContentArea_PointerReleased">
+                <Grid>
+                    <Grid x:Name="ContentTilingGrid" Background="{StaticResource AuraBackgroundBrush}" />
 
-                <!-- Chrome Web Store 1-click install banner (only shown on chromewebstore pages) -->
-                <Border x:Name="WebStoreInstallBanner"
-                        Visibility="Collapsed"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="0,10,0,0"
-                        Background="{StaticResource AuraSurfaceLowBrush}"
-                        BorderBrush="{StaticResource AuraPrimaryBrush}"
-                        BorderThickness="1"
-                        CornerRadius="20"
-                        Padding="14,6">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <FontIcon Glyph="&#xEA86;" FontSize="14" Foreground="{StaticResource AuraPrimaryBrush}" />
-                        <TextBlock x:Name="WebStoreBannerText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button x:Name="WebStoreInstallNowBtn"
-                                Click="WebStoreInstallNowBtn_Click"
-                                Background="{StaticResource AuraPrimaryBrush}"
-                                Foreground="{StaticResource AuraOnPrimaryBrush}"
-                                CornerRadius="14"
-                                Padding="12,4"
-                                FontSize="12" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Find in Page Bar (Ctrl+F) -->
-                <Border x:Name="FindBar"
-                        Visibility="Collapsed"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Margin="16,12"
-                        Background="{StaticResource AuraSurfaceLowBrush}"
-                        BorderBrush="{StaticResource AuraOutlineVariantBrush}"
-                        BorderThickness="1"
-                        CornerRadius="10"
-                        Padding="10,6">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <TextBox x:Name="FindInputBox" Width="210" KeyDown="FindInputBox_KeyDown" />
-                        <Button Click="FindNextBtn_Click" Padding="8,4" CornerRadius="6"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
-                        <Button Click="FindPrevBtn_Click" Padding="8,4" CornerRadius="6"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
-                        <Button Click="CloseFindBarBtn_Click" Padding="8,4" CornerRadius="6" Background="Transparent"><FontIcon Glyph="&#xE711;" FontSize="11" /></Button>
-                    </StackPanel>
-                </Border>
-
-                <!-- Quick Commands Overlay (Ctrl+Shift+P) -->
-                <Border x:Name="QuickCommandsOverlay"
-                        Visibility="Collapsed"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Top"
-                        Margin="0,48,0,0"
-                        Width="520"
-                        Background="{StaticResource AuraSurfaceLowBrush}"
-                        BorderBrush="{StaticResource AuraPrimaryBrush}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="12">
-                    <StackPanel Spacing="8">
-                        <Grid ColumnSpacing="8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox x:Name="QuickCommandInput" TextChanged="QuickCommandInput_TextChanged" KeyDown="QuickCommandInput_KeyDown" />
-                            <Button Grid.Column="1" Click="CloseQuickCommandsBtn_Click" Background="Transparent" BorderThickness="0"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
-                        </Grid>
-                        <ListView x:Name="QuickCommandsList"
-                                  MaxHeight="280"
-                                  SelectionMode="None"
-                                  IsItemClickEnabled="True"
-                                  ItemClick="QuickCommandsList_ItemClick">
-                            <ListView.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Padding="8,6">
-                                        <TextBlock Text="{Binding Label}" FontSize="13" />
-                                        <TextBlock Text="{Binding Shortcut}" FontSize="11" FontFamily="Consolas" HorizontalAlignment="Right" Opacity="0.7" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </StackPanel>
-                </Border>
-
-                <!-- Extension Popup Overlay -->
-                <Border x:Name="ExtensionPopupOverlay"
-                        Visibility="Collapsed"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Margin="0,8,16,0"
-                        Width="400"
-                        Height="530"
-                        Background="{StaticResource AuraSurfaceLowBrush}"
-                        BorderBrush="{StaticResource AuraOutlineVariantBrush}"
-                        BorderThickness="1"
-                        CornerRadius="12"
-                        Padding="0">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="34" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-                        <Grid Background="{StaticResource AuraSurfaceHighBrush}" Padding="10,0">
-                            <TextBlock x:Name="ExtensionPopupTitleText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Click="CloseExtensionPopup_Click" HorizontalAlignment="Right" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0">
-                                <FontIcon Glyph="&#xE711;" FontSize="11" />
-                            </Button>
-                        </Grid>
-                        <WebView2 x:Name="ExtensionPopupWebView" Grid.Row="1" />
+                    <!-- Drag-to-Split Overlay (shown while dragging a bookmark or tab over WebView2) -->
+                    <Grid x:Name="DragDropOverlay" Visibility="Collapsed" Background="#66000000" Padding="24" ColumnSpacing="16" RowSpacing="16">
+                        <!-- Dynamically populated drop zones in code-behind -->
                     </Grid>
-                </Border>
-            </Grid>
+
+                    <!-- Chrome Web Store 1-click install banner -->
+                    <Border x:Name="WebStoreInstallBanner"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Margin="0,10,0,0"
+                            Background="{StaticResource AuraSurfaceLowBrush}"
+                            BorderBrush="{StaticResource AuraPrimaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="20"
+                            Padding="14,6">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xEA86;" FontSize="14" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            <TextBlock x:Name="WebStoreBannerText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button x:Name="WebStoreInstallNowBtn"
+                                    Click="WebStoreInstallNowBtn_Click"
+                                    Background="{StaticResource AuraPrimaryBrush}"
+                                    Foreground="{StaticResource AuraOnPrimaryBrush}"
+                                    CornerRadius="14"
+                                    Padding="12,4"
+                                    FontSize="12" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Find in Page Bar (Ctrl+F) -->
+                    <Border x:Name="FindBar"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="16,12"
+                            Background="{StaticResource AuraSurfaceLowBrush}"
+                            BorderBrush="{StaticResource AuraOutlineVariantBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="10,6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBox x:Name="FindInputBox" Width="210" KeyDown="FindInputBox_KeyDown" />
+                            <Button Click="FindNextBtn_Click" Padding="8,4" CornerRadius="6"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+                            <Button Click="FindPrevBtn_Click" Padding="8,4" CornerRadius="6"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+                            <Button Click="CloseFindBarBtn_Click" Padding="8,4" CornerRadius="6" Background="Transparent"><FontIcon Glyph="&#xE711;" FontSize="11" /></Button>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Quick Commands Overlay (Ctrl+Shift+P) -->
+                    <Border x:Name="QuickCommandsOverlay"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Top"
+                            Margin="0,48,0,0"
+                            Width="520"
+                            Background="{StaticResource AuraSurfaceLowBrush}"
+                            BorderBrush="{StaticResource AuraPrimaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="12">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="QuickCommandInput" TextChanged="QuickCommandInput_TextChanged" KeyDown="QuickCommandInput_KeyDown" />
+                                <Button Grid.Column="1" Click="CloseQuickCommandsBtn_Click" Background="Transparent" BorderThickness="0"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
+                            </Grid>
+                            <ListView x:Name="QuickCommandsList"
+                                      MaxHeight="280"
+                                      SelectionMode="None"
+                                      IsItemClickEnabled="True"
+                                      ItemClick="QuickCommandsList_ItemClick">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Padding="8,6">
+                                            <TextBlock Text="{Binding Label}" FontSize="13" />
+                                            <TextBlock Text="{Binding Shortcut}" FontSize="11" FontFamily="Consolas" HorizontalAlignment="Right" Opacity="0.7" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Extension Popup Overlay -->
+                    <Border x:Name="ExtensionPopupOverlay"
+                            Visibility="Collapsed"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,8,16,0"
+                            Width="400"
+                            Height="530"
+                            Background="{StaticResource AuraSurfaceLowBrush}"
+                            BorderBrush="{StaticResource AuraOutlineVariantBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12"
+                            Padding="0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="34" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Grid Background="{StaticResource AuraSurfaceHighBrush}" Padding="10,0">
+                                <TextBlock x:Name="ExtensionPopupTitleText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Click="CloseExtensionPopup_Click" HorizontalAlignment="Right" Width="24" Height="24" Padding="0" Background="Transparent" BorderThickness="0">
+                                    <FontIcon Glyph="&#xE711;" FontSize="11" />
+                                </Button>
+                            </Grid>
+                            <WebView2 x:Name="ExtensionPopupWebView" Grid.Row="1" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
         </Grid>
 
         <!-- 4. Bottom Tab Strip (when TabBarPosition == Bottom) -->
@@ -822,7 +911,10 @@
                 Background="{StaticResource AuraTitleBarBrush}"
                 BorderBrush="{StaticResource AuraOutlineVariantBrush}"
                 BorderThickness="0,1,0,0"
-                Padding="8,0">
+                Padding="8,0"
+                AllowDrop="True"
+                DragOver="TabBar_DragOver"
+                Drop="TabBar_Drop">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -837,7 +929,7 @@
             </Grid>
         </Border>
 
-        <!-- 5. Bottom Status Bar (26px) -->
+        <!-- 5. Bottom Status Bar (28px) -->
         <Grid x:Name="StatusBarGrid"
               Grid.Row="5"
               Height="28"
@@ -855,8 +947,10 @@
                 <TextBlock x:Name="AdBlockStatusText" FontSize="11" Foreground="{StaticResource AuraPrimaryBrush}" />
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <!-- Single / Split / 2x2 -->
+            <StackPanel x:Name="StatusRightCluster" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" />
+
+            <!-- Parking for Status bar movable widgets -->
+            <StackPanel x:Name="StatusControlsParking" Visibility="Collapsed">
                 <StackPanel x:Name="TilingSwitcherPanel" Orientation="Horizontal" Spacing="2">
                     <Button x:Name="LayoutSingleBtn" Tag="Single" Click="LayoutModeBtn_Click" FontSize="11" Padding="8,2" CornerRadius="6" />
                     <Button x:Name="LayoutSplitBtn" Tag="Split" Click="LayoutModeBtn_Click" FontSize="11" Padding="8,2" CornerRadius="6" />

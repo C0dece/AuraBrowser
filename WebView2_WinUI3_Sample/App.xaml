@@ -32,6 +32,47 @@
             <SolidColorBrush x:Key="AuraSuccessBrush" Color="#81C995" />
             <SolidColorBrush x:Key="AuraWarningBrush" Color="#FDD663" />
             <CornerRadius x:Key="AuraCardCornerRadius">12</CornerRadius>
+
+            <!-- Clean, vertically centered Omnibox TextBox without WinUI 3 bottom underline or top-offset padding -->
+            <Style x:Key="AuraOmniboxTextBoxStyle" TargetType="TextBox">
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="MinWidth" Value="40" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{StaticResource AuraOnSurfaceBrush}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Padding" Value="4,0,4,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Grid Background="{TemplateBinding Background}">
+                                <ScrollViewer x:Name="ContentElement"
+                                              Margin="{TemplateBinding BorderThickness}"
+                                              Padding="{TemplateBinding Padding}"
+                                              HorizontalScrollMode="{TemplateBinding ScrollViewer.HorizontalScrollMode}"
+                                              HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                                              VerticalScrollMode="Disabled"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              IsHorizontalRailEnabled="{TemplateBinding ScrollViewer.IsHorizontalRailEnabled}"
+                                              IsTabStop="False"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="PlaceholderTextContentPresenter"
+                                           Margin="{TemplateBinding BorderThickness}"
+                                           Padding="{TemplateBinding Padding}"
+                                           Text="{TemplateBinding PlaceholderText}"
+                                           Foreground="{StaticResource AuraOnSurfaceVariantBrush}"
+                                           Opacity="0.72"
+                                           FontSize="{TemplateBinding FontSize}"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

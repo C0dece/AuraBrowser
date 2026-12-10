@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using WebView2_WinUI3_Sample.Models;
 using WebView2_WinUI3_Sample.Services;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 using Windows.UI;
 
@@ -27,8 +28,9 @@ namespace WebView2_WinUI3_Sample
     {
         public string Id { get; init; } = string.Empty;
         public string Name { get; init; } = string.Empty;
+        public string IconGlyph { get; init; } = "\uE80F";
         public string TabCountText { get; init; } = "0";
-        public SolidColorBrush DotBrush { get; init; } = new(Colors.DodgerBlue);
+        public SolidColorBrush AccentBrush { get; init; } = new(Colors.DodgerBlue);
         public Brush CardBackground { get; init; } = new SolidColorBrush(Colors.Transparent);
         public Visibility DeleteVisibility { get; init; } = Visibility.Visible;
     }
@@ -69,6 +71,9 @@ namespace WebView2_WinUI3_Sample
     {
         private readonly List<ChatMessageModel> _chatHistory = new();
         private string? _activePopupExtensionId;
+        private string _newWorkspaceGlyph = "\uE80F";
+        private string? _draggingBookmarkId;
+        private string? _draggingUrl;
 
         private void RenderWorkspaceButton()
         {
@@ -76,7 +81,8 @@ namespace WebView2_WinUI3_Sample
                            ?? App.State.Session.Workspaces[0];
             WorkspaceNameText.Text = activeWs.Name;
             WorkspaceTabCountText.Text = GetWorkspaceTabs(activeWs.Id).Count.ToString();
-            WorkspaceDot.Fill = new SolidColorBrush(ThemeService.ParseHex(activeWs.AccentHex, Color.FromArgb(255, 26, 115, 232)));
+            WorkspaceIcon.Glyph = string.IsNullOrWhiteSpace(activeWs.IconGlyph) ? "\uE80F" : activeWs.IconGlyph;
+            WorkspaceIcon.Foreground = new SolidColorBrush(ThemeService.ParseHex(activeWs.AccentHex, Color.FromArgb(255, 26, 115, 232)));
 
             var res = Application.Current.Resources;
             var activeBg = (Brush)res["AuraSecondaryContainerBrush"];
@@ -86,11 +92,32 @@ namespace WebView2_WinUI3_Sample
             {
                 Id = w.Id,
                 Name = w.Name,
+                IconGlyph = string.IsNullOrWhiteSpace(w.IconGlyph) ? "\uE80F" : w.IconGlyph,
                 TabCountText = GetWorkspaceTabs(w.Id).Count.ToString(),
-                DotBrush = new SolidColorBrush(ThemeService.ParseHex(w.AccentHex, Color.FromArgb(255, 26, 115, 232))),
+                AccentBrush = new SolidColorBrush(ThemeService.ParseHex(w.AccentHex, Color.FromArgb(255, 26, 115, 232))),
                 CardBackground = w.Id == activeWs.Id ? activeBg : normalBg,
                 DeleteVisibility = App.State.Session.Workspaces.Count > 1 ? Visibility.Visible : Visibility.Collapsed
             }).ToList();
+        }
+
+        private void WorkspaceNewIcon_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string glyph)
+            {
+                _newWorkspaceGlyph = glyph;
+                HighlightNewWorkspaceIconPicker();
+            }
+        }
+
+        private void HighlightNewWorkspaceIconPicker()
+        {
+            var res = Application.Current.Resources;
+            var activeBg = (Brush)res["AuraSecondaryContainerBrush"];
+            var normalBg = new SolidColorBrush(Colors.Transparent);
+            foreach (var b in NewWorkspaceIconPicker.Children.OfType<Button>())
+            {
+                b.Background = b.Tag?.ToString() == _newWorkspaceGlyph ? activeBg : normalBg;
+            }
         }
 
         private void SwitchWorkspace_Click(object sender, RoutedEventArgs e)
@@ -111,10 +138,15 @@ namespace WebView2_WinUI3_Sample
                 var tabsToRemove = App.State.Session.Tabs.Where(t => t.WorkspaceId == wsId).ToList();
                 foreach (var t in tabsToRemove)
                 {
+                    t.IsClosed = true;
                     if (_tabWebViews.Remove(t.Id, out var wv))
                     {
+                        DetachFromParent(wv);
                         try { wv.Close(); } catch { }
                     }
+                    _tabSpeedDials.Remove(t.Id);
+                    _tabSettingsViews.Remove(t.Id);
+                    _tabExtensionsViews.Remove(t.Id);
                     App.State.Session.Tabs.Remove(t);
                 }
 
@@ -139,7 +171,8 @@ namespace WebView2_WinUI3_Sample
             {
                 Id = Guid.NewGuid().ToString("N"),
                 Name = name,
-                AccentHex = palette[App.State.Session.Workspaces.Count % palette.Length]
+                AccentHex = palette[App.State.Session.Workspaces.Count % palette.Length],
+                IconGlyph = _newWorkspaceGlyph
             };
             App.State.Session.Workspaces.Add(ws);
             App.State.Session.ActiveWorkspaceId = ws.Id;
@@ -151,6 +184,7 @@ namespace WebView2_WinUI3_Sample
 
         private void WorkspacesFlyout_Opening(object? sender, object e)
         {
+            HighlightNewWorkspaceIconPicker();
             RenderWorkspaceButton();
         }
 
@@ -175,9 +209,9 @@ namespace WebView2_WinUI3_Sample
         {
             var wsMap = App.State.Session.Workspaces.ToDictionary(w => w.Id, w => w.Name);
             var results = App.State.Session.Tabs
-                .Where(t => string.IsNullOrWhiteSpace(query) ||
+                .Where(t => !t.IsClosed && (string.IsNullOrWhiteSpace(query) ||
                             t.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                            t.Url.Contains(query, StringComparison.OrdinalIgnoreCase))
+                            t.Url.Contains(query, StringComparison.OrdinalIgnoreCase)))
                 .Select(t => new TabSearchItemVm
                 {
                     TabId = t.Id,
@@ -199,27 +233,78 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
-        private void BuildSearchEngineMenu()
+        private void SearchEngineFlyout_Opening(object? sender, object e)
         {
-            SearchEngineMenuFlyout.Items.Clear();
+            SearchEngineFlyoutPanel.Children.Clear();
+            var activeId = App.State.GetDefaultSearchEngine().Id;
+            var res = Application.Current.Resources;
+            var activeBg = (Brush)res["AuraSecondaryContainerBrush"];
+            var normalBg = new SolidColorBrush(Colors.Transparent);
+            var fg = (Brush)res["AuraOnSurfaceBrush"];
+
             foreach (var eng in SearchEngineInfo.GetBuiltIn())
             {
-                var item = new MenuFlyoutItem { Text = eng.Name };
-                item.Click += (_, _) =>
+                bool isSel = eng.Id == activeId;
+                var row = new Grid { ColumnSpacing = 10 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var icon = SearchEngineIconFactory.CreateIcon(eng.Id, 18);
+                Grid.SetColumn(icon, 0);
+
+                var label = new TextBlock
+                {
+                    Text = eng.Name,
+                    FontSize = 13,
+                    FontWeight = isSel ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+                    Foreground = fg,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(label, 1);
+
+                row.Children.Add(icon);
+                row.Children.Add(label);
+
+                if (isSel)
+                {
+                    var check = new FontIcon
+                    {
+                        Glyph = "\uE73E",
+                        FontSize = 12,
+                        Foreground = (Brush)res["AuraPrimaryBrush"],
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(check, 2);
+                    row.Children.Add(check);
+                }
+
+                var btn = new Button
+                {
+                    Content = row,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(10, 7, 10, 7),
+                    CornerRadius = new CornerRadius(8),
+                    BorderThickness = new Thickness(0),
+                    Background = isSel ? activeBg : normalBg
+                };
+                btn.Click += (_, _) =>
                 {
                     App.State.Settings.DefaultSearchEngineId = eng.Id;
                     App.State.SaveSettings();
                     UpdateSearchEnginePill();
+                    SearchEngineFlyout.Hide();
                 };
-                SearchEngineMenuFlyout.Items.Add(item);
+                SearchEngineFlyoutPanel.Children.Add(btn);
             }
         }
 
         private void UpdateSearchEnginePill()
         {
             var eng = App.State.GetDefaultSearchEngine();
-            SearchEnginePillText.Text = eng.Name;
-            SearchEngineDot.Fill = new SolidColorBrush(ThemeService.ParseHex(eng.BadgeHex, Color.FromArgb(255, 26, 115, 232)));
+            SearchEngineIconHost.Content = SearchEngineIconFactory.CreateIcon(eng.Id, 16);
+            SetBtnTooltip(SearchEnginePillBtn, eng.Name);
         }
 
         private void SiteInfoFlyout_Opening(object? sender, object e)
@@ -298,18 +383,31 @@ namespace WebView2_WinUI3_Sample
         {
             BookmarksBarPanel.Children.Clear();
             var fg = (Brush)Application.Current.Resources["AuraOnSurfaceBrush"];
+            int r = Math.Clamp(App.State.Settings.CornerRadius, 0, 20);
+            var btnCorner = new CornerRadius(r == 0 ? 0 : Math.Min(8, r));
 
             foreach (var bm in App.State.Bookmarks.Where(b => b.ShowOnBar))
             {
                 var btn = new Button
                 {
-                    Content = new TextBlock { Text = bm.Title, FontSize = 11, Foreground = fg, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 140 },
+                    Content = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 5,
+                        Children =
+                        {
+                            new FontIcon { Glyph = "\uE734", FontSize = 10, Foreground = (Brush)Application.Current.Resources["AuraPrimaryBrush"], VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = bm.Title, FontSize = 11, Foreground = fg, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 140, VerticalAlignment = VerticalAlignment.Center }
+                        }
+                    },
                     Tag = bm.Url,
                     Height = 22,
                     Padding = new Thickness(8, 0, 8, 0),
-                    CornerRadius = new CornerRadius(6),
+                    CornerRadius = btnCorner,
                     Background = new SolidColorBrush(Colors.Transparent),
-                    BorderThickness = new Thickness(0)
+                    BorderThickness = new Thickness(0),
+                    CanDrag = true,
+                    AllowDrop = true
                 };
                 btn.Click += (s, _) =>
                 {
@@ -319,13 +417,49 @@ namespace WebView2_WinUI3_Sample
                         if (tab != null) NavigateActiveOrPane(tab, url);
                     }
                 };
+                btn.DragStarting += (_, args) =>
+                {
+                    _draggingBookmarkId = bm.Id;
+                    _draggingUrl = bm.Url;
+                    args.Data.RequestedOperation = DataPackageOperation.Link | DataPackageOperation.Move;
+                    args.Data.Properties["AuraUrl"] = bm.Url;
+                    args.Data.Properties["AuraTitle"] = bm.Title;
+                    args.Data.Properties["AuraBookmarkId"] = bm.Id;
+                    ShowDragDropOverlay(true);
+                };
+                btn.DropCompleted += (_, _) =>
+                {
+                    _draggingBookmarkId = null;
+                    _draggingUrl = null;
+                    ShowDragDropOverlay(false);
+                };
+                btn.DragOver += (_, args) =>
+                {
+                    if (!string.IsNullOrEmpty(_draggingBookmarkId) && _draggingBookmarkId != bm.Id)
+                    {
+                        args.AcceptedOperation = DataPackageOperation.Move;
+                    }
+                };
+                btn.Drop += (_, args) =>
+                {
+                    if (!string.IsNullOrEmpty(_draggingBookmarkId) && _draggingBookmarkId != bm.Id)
+                    {
+                        App.State.ReorderBookmark(_draggingBookmarkId, bm.Id);
+                    }
+                    ShowDragDropOverlay(false);
+                };
+
                 ToolTipService.SetToolTip(btn, $"{bm.Title}\n{bm.Url}");
                 var menu = new MenuFlyout();
-                var openNew = new MenuFlyoutItem { Text = App.State.Loc.T("OpenInNewTab") };
+                var openNew = new MenuFlyoutItem { Text = App.State.Loc.T("OpenInNewTab"), Icon = new FontIcon { Glyph = "\uE710" } };
                 openNew.Click += (_, _) => OpenNewTab(bm.Url);
-                var del = new MenuFlyoutItem { Text = App.State.Loc.T("Delete") };
+                var openSplit = new MenuFlyoutItem { Text = App.State.Loc.T("OpenInSplit"), Icon = new FontIcon { Glyph = "\uE8A9" } };
+                openSplit.Click += (_, _) => OpenUrlInSplitPane(bm.Url, 1);
+                var del = new MenuFlyoutItem { Text = App.State.Loc.T("Delete"), Icon = new FontIcon { Glyph = "\uE74D" } };
                 del.Click += (_, _) => App.State.RemoveBookmark(bm.Id);
                 menu.Items.Add(openNew);
+                menu.Items.Add(openSplit);
+                menu.Items.Add(new MenuFlyoutSeparator());
                 menu.Items.Add(del);
                 btn.ContextFlyout = menu;
 
@@ -333,6 +467,139 @@ namespace WebView2_WinUI3_Sample
             }
 
             ApplyBookmarksFilter();
+        }
+
+        private void BookmarkItem_DragStarting(UIElement sender, DragStartingEventArgs args)
+        {
+            if (sender is FrameworkElement fe && fe.Tag is string url)
+            {
+                _draggingUrl = url;
+                args.Data.RequestedOperation = DataPackageOperation.Link;
+                args.Data.Properties["AuraUrl"] = url;
+                ShowDragDropOverlay(true);
+            }
+        }
+
+        private void BookmarkItem_DropCompleted(UIElement sender, DropCompletedEventArgs args)
+        {
+            _draggingUrl = null;
+            ShowDragDropOverlay(false);
+        }
+
+        private void TabBar_DragOver(object sender, DragEventArgs e)
+        {
+            if (!string.IsNullOrEmpty(_draggingUrl) || e.DataView.Properties.ContainsKey("AuraUrl"))
+            {
+                e.AcceptedOperation = DataPackageOperation.Link;
+            }
+        }
+
+        private void TabBar_Drop(object sender, DragEventArgs e)
+        {
+            ShowDragDropOverlay(false);
+            var url = e.DataView.Properties.TryGetValue("AuraUrl", out var val) && val is string s ? s : _draggingUrl;
+            if (!string.IsNullOrWhiteSpace(url))
+            {
+                OpenNewTab(url);
+            }
+            _draggingUrl = null;
+        }
+
+        private void ShowDragDropOverlay(bool show)
+        {
+            if (!show)
+            {
+                DragDropOverlay.Visibility = Visibility.Collapsed;
+                DragDropOverlay.Children.Clear();
+                return;
+            }
+
+            DragDropOverlay.Children.Clear();
+            DragDropOverlay.RowDefinitions.Clear();
+            DragDropOverlay.ColumnDefinitions.Clear();
+
+            var res = Application.Current.Resources;
+            var loc = App.State.Loc;
+            var zoneBg = (Brush)res["AuraSurfaceLowBrush"];
+            var primary = (Brush)res["AuraPrimaryBrush"];
+            var fg = (Brush)res["AuraOnSurfaceBrush"];
+
+            Border MakeDropZone(string title, string glyph, Action<string> onDropUrl)
+            {
+                var zone = new Border
+                {
+                    Background = zoneBg,
+                    BorderBrush = primary,
+                    BorderThickness = new Thickness(2),
+                    CornerRadius = new CornerRadius(14),
+                    Opacity = 0.92,
+                    AllowDrop = true,
+                    Child = new StackPanel
+                    {
+                        VerticalAlignment = VerticalAlignment.Center,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        Spacing = 8,
+                        Children =
+                        {
+                            new FontIcon { Glyph = glyph, FontSize = 24, Foreground = primary },
+                            new TextBlock { Text = title, FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = fg, TextAlignment = TextAlignment.Center }
+                        }
+                    }
+                };
+                zone.DragOver += (_, args) =>
+                {
+                    args.AcceptedOperation = DataPackageOperation.Link;
+                    zone.Opacity = 1.0;
+                };
+                zone.DragLeave += (_, _) => zone.Opacity = 0.92;
+                zone.Drop += (_, args) =>
+                {
+                    var url = args.DataView.Properties.TryGetValue("AuraUrl", out var v) && v is string u ? u : _draggingUrl;
+                    ShowDragDropOverlay(false);
+                    _draggingUrl = null;
+                    if (!string.IsNullOrWhiteSpace(url)) onDropUrl(url);
+                };
+                return zone;
+            }
+
+            var mode = App.State.Session.SplitMode;
+            if (mode == LayoutSplitMode.Grid2x2)
+            {
+                DragDropOverlay.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                DragDropOverlay.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                DragDropOverlay.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                DragDropOverlay.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                for (int i = 0; i < 4; i++)
+                {
+                    int paneIdx = i;
+                    var z = MakeDropZone(string.Format(loc.T("DropTileLabel"), i + 1), "\uE8A9", url => OpenUrlInSplitPane(url, paneIdx));
+                    Grid.SetRow(z, i / 2);
+                    Grid.SetColumn(z, i % 2);
+                    DragDropOverlay.Children.Add(z);
+                }
+            }
+            else
+            {
+                DragDropOverlay.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+                DragDropOverlay.RowDefinitions.Add(new RowDefinition { Height = new GridLength(110, GridUnitType.Pixel) });
+                DragDropOverlay.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                DragDropOverlay.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var leftZone = MakeDropZone(loc.T("DropLeftSplit"), "\uE8A9", url => OpenUrlInSplitPane(url, 0));
+                var rightZone = MakeDropZone(loc.T("DropRightSplit"), "\uE8A9", url => OpenUrlInSplitPane(url, 1));
+                var bottomNewTab = MakeDropZone(loc.T("DropNewTab"), "\uE710", url => OpenNewTab(url));
+
+                Grid.SetRow(leftZone, 0); Grid.SetColumn(leftZone, 0);
+                Grid.SetRow(rightZone, 0); Grid.SetColumn(rightZone, 1);
+                Grid.SetRow(bottomNewTab, 1); Grid.SetColumn(bottomNewTab, 0); Grid.SetColumnSpan(bottomNewTab, 2);
+
+                DragDropOverlay.Children.Add(leftZone);
+                DragDropOverlay.Children.Add(rightZone);
+                DragDropOverlay.Children.Add(bottomNewTab);
+            }
+
+            DragDropOverlay.Visibility = Visibility.Visible;
         }
 
         private void BookmarksFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyBookmarksFilter();
@@ -359,10 +626,10 @@ namespace WebView2_WinUI3_Sample
                 .ToList();
         }
 
-        private void RenderDownloadsDrawer()
+        private List<DownloadItemVm> BuildDownloadVms()
         {
             var openLabel = App.State.Loc.T("OpenFile");
-            DrawerDownloadsList.ItemsSource = App.State.Downloads.Select(d =>
+            return App.State.Downloads.Select(d =>
             {
                 string status = d.State == "InProgress" && d.TotalBytes > 0
                     ? $"{d.ReceivedBytes * 100 / d.TotalBytes}% ({d.ReceivedBytes / 1024} KB)"
@@ -376,6 +643,19 @@ namespace WebView2_WinUI3_Sample
                     OpenVisibility = d.State == "Completed" && File.Exists(d.FilePath) ? Visibility.Visible : Visibility.Collapsed
                 };
             }).ToList();
+        }
+
+        private void RenderDownloadsDrawer()
+        {
+            var list = BuildDownloadVms();
+            DrawerDownloadsList.ItemsSource = list;
+            FlyoutDownloadsList.ItemsSource = list;
+            DownloadsFlyoutEmptyText.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void DownloadsFlyout_Opening(object? sender, object e)
+        {
+            RenderDownloadsDrawer();
         }
 
         private void RenderNotesDrawer()
@@ -477,7 +757,7 @@ namespace WebView2_WinUI3_Sample
             DrawerHistory.Visibility = section == SidebarSection.History ? Visibility.Visible : Visibility.Collapsed;
             DrawerDownloads.Visibility = section == SidebarSection.Downloads ? Visibility.Visible : Visibility.Collapsed;
             DrawerNotes.Visibility = section == SidebarSection.Notes ? Visibility.Visible : Visibility.Collapsed;
-            DrawerAi.Visibility = section == SidebarSection.AiAssistant ? Visibility.Visible : Visibility.Collapsed;
+            DrawerAi.Visibility = section == SidebarSection.AiAssistant && App.State.Settings.EnableAiAssistant ? Visibility.Visible : Visibility.Collapsed;
 
             UpdateDrawerTitle();
             UpdateRailButtonHighlight();
@@ -647,34 +927,34 @@ namespace WebView2_WinUI3_Sample
 
         private void ExtensionsToolbarBtn_Click(object sender, RoutedEventArgs e) => OpenNewTab("aura://extensions");
         private void SettingsBtn_Click(object sender, RoutedEventArgs e) => OpenNewTab("aura://settings");
-        private void DownloadsToolbarBtn_Click(object sender, RoutedEventArgs e) => SetDrawer(SidebarSection.Downloads);
 
         private void BuildMainMenuFlyout()
         {
             var loc = App.State.Loc;
             BrowserMainMenuFlyout.Items.Clear();
 
-            void AddItem(string text, Action action)
+            void AddItem(string text, string glyph, Action action)
             {
-                var item = new MenuFlyoutItem { Text = text };
+                var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
                 item.Click += (_, _) => action();
                 BrowserMainMenuFlyout.Items.Add(item);
             }
 
-            AddItem(loc.T("NewTab"), () => OpenNewTab("aura://speeddial"));
-            AddItem(loc.T("Bookmarks"), () => SetDrawer(SidebarSection.Bookmarks));
-            AddItem(loc.T("History"), () => SetDrawer(SidebarSection.History));
-            AddItem(loc.T("Downloads"), () => SetDrawer(SidebarSection.Downloads));
-            AddItem(loc.T("Notes"), () => SetDrawer(SidebarSection.Notes));
-            AddItem(loc.T("AiAssistant"), () => SetDrawer(SidebarSection.AiAssistant));
+            AddItem(loc.T("NewTab"), "\uE710", () => OpenNewTab("aura://speeddial"));
+            AddItem(loc.T("ReopenClosedTab"), "\uE7A7", ReopenClosedTab);
+            AddItem(loc.T("Bookmarks"), "\uE728", () => SetDrawer(SidebarSection.Bookmarks));
+            AddItem(loc.T("History"), "\uE81C", () => SetDrawer(SidebarSection.History));
+            AddItem(loc.T("Downloads"), "\uE896", () => DownloadsFlyout.ShowAt(DownloadsToolbarBtn));
+            AddItem(loc.T("Notes"), "\uE70B", () => SetDrawer(SidebarSection.Notes));
             BrowserMainMenuFlyout.Items.Add(new MenuFlyoutSeparator());
-            AddItem(loc.T("FindInPage"), OpenFindBar);
-            AddItem(loc.T("QuickCommands"), ToggleQuickCommands);
-            AddItem(loc.T("NewIncognitoNote"), OpenDevToolsForActiveTab);
+            AddItem(loc.T("FindInPage"), "\uE721", OpenFindBar);
+            AddItem(loc.T("QuickCommands"), "\uE756", ToggleQuickCommands);
+            AddItem(loc.T("EditToolbar"), "\uE70F", () => OpenNewTab("aura://settings#toolbar"));
+            AddItem(loc.T("NewIncognitoNote"), "\uE943", OpenDevToolsForActiveTab);
             BrowserMainMenuFlyout.Items.Add(new MenuFlyoutSeparator());
-            AddItem(loc.T("ExtensionsMenu"), () => OpenNewTab("aura://extensions"));
-            AddItem(loc.T("SettingsMenu"), () => OpenNewTab("aura://settings"));
-            AddItem(loc.T("CheckUpdates"), () => OpenNewTab("aura://settings#updates"));
+            AddItem(loc.T("ExtensionsMenu"), "\uEA86", () => OpenNewTab("aura://extensions"));
+            AddItem(loc.T("SettingsMenu"), "\uE713", () => OpenNewTab("aura://settings"));
+            AddItem(loc.T("CheckUpdates"), "\uE895", () => OpenNewTab("aura://settings#updates"));
         }
 
         private List<QuickCommandVm> BuildQuickCommands()
@@ -683,8 +963,10 @@ namespace WebView2_WinUI3_Sample
             return new List<QuickCommandVm>
             {
                 new() { Id = "new_tab", Label = loc.T("NewTab"), Shortcut = "Ctrl+T", Execute = () => OpenNewTab("aura://speeddial") },
+                new() { Id = "reopen_tab", Label = loc.T("ReopenClosedTab"), Shortcut = "Ctrl+Shift+T", Execute = ReopenClosedTab },
                 new() { Id = "split", Label = loc.T("Shortcut_TileTabs"), Shortcut = "Ctrl+F9", Execute = CycleSplitMode },
                 new() { Id = "find", Label = loc.T("FindInPage"), Shortcut = "Ctrl+F", Execute = OpenFindBar },
+                new() { Id = "toolbar_edit", Label = loc.T("EditToolbar"), Shortcut = "", Execute = () => OpenNewTab("aura://settings#toolbar") },
                 new() { Id = "theme_toggle", Label = $"{loc.T("ThemeMode")}: Light / Dark", Shortcut = "", Execute = () =>
                     {
                         App.State.Settings.ThemeMode = App.State.Settings.ThemeMode == ThemeModeOption.Dark ? ThemeModeOption.Light : ThemeModeOption.Dark;

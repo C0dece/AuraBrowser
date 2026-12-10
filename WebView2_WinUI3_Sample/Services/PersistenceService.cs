@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using WebView2_WinUI3_Sample.Models;
@@ -9,9 +11,12 @@ namespace WebView2_WinUI3_Sample.Services
 {
     public sealed class PersistenceService
     {
+        private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
+
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
             WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
             Converters = { new JsonStringEnumConverter() }
         };
 
@@ -49,7 +54,7 @@ namespace WebView2_WinUI3_Sample.Services
                     return created;
                 }
 
-                var json = File.ReadAllText(path);
+                var json = File.ReadAllText(path, Encoding.UTF8);
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     return defaultFactory();
@@ -71,7 +76,7 @@ namespace WebView2_WinUI3_Sample.Services
                 var path = Path.Combine(AppDataDir, fileName);
                 var tempPath = path + ".tmp";
                 var json = JsonSerializer.Serialize(data, JsonOptions);
-                File.WriteAllText(tempPath, json);
+                File.WriteAllText(tempPath, json, Utf8NoBom);
                 File.Move(tempPath, path, overwrite: true);
             }
             catch
@@ -82,9 +87,9 @@ namespace WebView2_WinUI3_Sample.Services
 
         public static SessionState CreateDefaultSession()
         {
-            var mainWs = new WorkspaceModel { Id = "main", Name = "Main", AccentHex = "#1A73E8" };
-            var workWs = new WorkspaceModel { Id = "work", Name = "Work", AccentHex = "#007B83" };
-            var devWs = new WorkspaceModel { Id = "dev", Name = "Dev", AccentHex = "#8430CE" };
+            var mainWs = new WorkspaceModel { Id = "main", Name = "Main", AccentHex = "#1A73E8", IconGlyph = "\uE80F" };
+            var workWs = new WorkspaceModel { Id = "work", Name = "Work", AccentHex = "#007B83", IconGlyph = "\uE821" };
+            var devWs = new WorkspaceModel { Id = "dev", Name = "Dev", AccentHex = "#8430CE", IconGlyph = "\uE943" };
 
             var initialTab = new BrowserTabModel
             {

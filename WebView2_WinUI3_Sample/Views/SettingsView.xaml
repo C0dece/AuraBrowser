@@ -6,7 +6,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="268" />
+            <ColumnDefinition Width="264" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -59,13 +59,7 @@
                         <TextBlock x:Name="NavShortcutsText" FontSize="13" />
                     </StackPanel>
                 </Button>
-                <Button x:Name="NavAi" Tag="6" Click="NavCategory_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10" CornerRadius="8" BorderThickness="0">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="&#xE99A;" FontSize="15" />
-                        <TextBlock x:Name="NavAiText" FontSize="13" />
-                    </StackPanel>
-                </Button>
-                <Button x:Name="NavUpdates" Tag="7" Click="NavCategory_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10" CornerRadius="8" BorderThickness="0">
+                <Button x:Name="NavUpdates" Tag="6" Click="NavCategory_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="12,10" CornerRadius="8" BorderThickness="0">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <FontIcon Glyph="&#xE895;" FontSize="15" />
                         <TextBlock x:Name="NavUpdatesText" FontSize="13" />
@@ -86,13 +80,44 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel HorizontalAlignment="Stretch">
 
-                <!-- 0. Appearance & Window -->
-                <StackPanel x:Name="SectionAppearance" Spacing="12">
+                <!-- 0. Appearance, Themes (Vivaldi + StartAllBack) & Window -->
+                <StackPanel x:Name="SectionAppearance" Spacing="14">
                     <TextBlock x:Name="AppearanceTitleText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                    <TextBlock x:Name="AppearanceDescText" FontSize="13" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock x:Name="AppearanceDescText" FontSize="13" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
 
-                    <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
-                        <StackPanel Spacing="16">
+                    <!-- Card 1: Presets & Theme Mode & Language -->
+                    <Border x:Name="CardAppearanceBase" Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
+                        <StackPanel Spacing="14">
+                            <TextBlock x:Name="ThemePresetsLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            <ItemsControl x:Name="ThemePresetsGrid">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="172" ItemHeight="44" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Tag="{Binding Id}"
+                                                Click="ThemePresetBtn_Click"
+                                                HorizontalAlignment="Stretch"
+                                                VerticalAlignment="Stretch"
+                                                Margin="0,0,8,8"
+                                                Padding="10,6"
+                                                CornerRadius="8"
+                                                Background="{Binding CardBg}"
+                                                BorderBrush="{Binding CardBorder}"
+                                                BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <Border Width="14" Height="14" CornerRadius="4" Background="{Binding SwatchBrush}" />
+                                                <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{StaticResource AuraOnSurfaceBrush}" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+
                             <!-- Language -->
                             <Grid>
                                 <TextBlock x:Name="LanguageLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
@@ -114,17 +139,6 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
-                            <!-- Window Material -->
-                            <Grid>
-                                <TextBlock x:Name="MaterialLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                                    <Button x:Name="MatAcrylicBtn" Click="MaterialBtn_Click" Tag="Acrylic" CornerRadius="8" Padding="12,6" />
-                                    <Button x:Name="MatMicaBtn" Click="MaterialBtn_Click" Tag="Mica" CornerRadius="8" Padding="12,6" />
-                                    <Button x:Name="MatSolidBtn" Click="MaterialBtn_Click" Tag="Solid" CornerRadius="8" Padding="12,6" />
-                                </StackPanel>
-                            </Grid>
-                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
-
                             <!-- Tab Bar Position -->
                             <Grid>
                                 <TextBlock x:Name="TabPosLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
@@ -136,35 +150,126 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
+                            <!-- UI Density -->
+                            <Grid>
+                                <TextBlock x:Name="UiDensityLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                    <Button x:Name="DensityCompactBtn" Click="DensityBtn_Click" Tag="Compact" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="DensityNormalBtn" Click="DensityBtn_Click" Tag="Normal" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="DensityRelaxedBtn" Click="DensityBtn_Click" Tag="Relaxed" CornerRadius="8" Padding="10,6" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 2: StartAllBack Transparency, Windows Colors & Vivaldi Corner Radius -->
+                    <Border x:Name="CardAppearanceGlass" Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
+                        <StackPanel Spacing="14">
+                            <!-- Window Material -->
+                            <StackPanel Spacing="8">
+                                <TextBlock x:Name="MaterialLabel" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="MatAcrylicClearBtn" Click="MaterialBtn_Click" Tag="AcrylicClear" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="MatAcrylicBtn" Click="MaterialBtn_Click" Tag="Acrylic" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="MatMicaBtn" Click="MaterialBtn_Click" Tag="Mica" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="MatMicaAltBtn" Click="MaterialBtn_Click" Tag="MicaAlt" CornerRadius="8" Padding="10,6" />
+                                    <Button x:Name="MatSolidBtn" Click="MaterialBtn_Click" Tag="Solid" CornerRadius="8" Padding="10,6" />
+                                </StackPanel>
+                            </StackPanel>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+
+                            <Grid>
+                                <TextBlock x:Name="AdaptWindowsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="AdaptWindowsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
+                            </Grid>
+                            <Grid>
+                                <TextBlock x:Name="AccentHeaderLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="AccentHeaderToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
+                            </Grid>
+                            <Grid>
+                                <TextBlock x:Name="TransparentPanelsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="TransparentPanelsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+
+                            <!-- Panel Opacity & Blur Tint Sliders -->
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="48" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="PanelOpacityLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <Slider x:Name="PanelOpacitySlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <TextBlock x:Name="PanelOpacityValueText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="48" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="BlurTintLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <Slider x:Name="BlurTintSlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BlurTintValueText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+
                             <!-- Accent Color -->
                             <Grid>
                                 <TextBlock x:Name="AccentColorLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                                 <StackPanel x:Name="AccentPalettePanel" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                                    <Button Tag="#005BBF" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#005BBF" BorderThickness="2" />
-                                    <Button Tag="#007B83" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#007B83" BorderThickness="2" />
-                                    <Button Tag="#8430CE" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#8430CE" BorderThickness="2" />
-                                    <Button Tag="#D56E0C" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#D56E0C" BorderThickness="2" />
-                                    <Button Tag="#D93025" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#D93025" BorderThickness="2" />
-                                    <Button Tag="#137333" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="14" Padding="0" Background="#137333" BorderThickness="2" />
+                                    <Button Tag="#005BBF" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#005BBF" BorderThickness="2" />
+                                    <Button Tag="#007B83" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#007B83" BorderThickness="2" />
+                                    <Button Tag="#8430CE" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#8430CE" BorderThickness="2" />
+                                    <Button Tag="#D56E0C" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#D56E0C" BorderThickness="2" />
+                                    <Button Tag="#D93025" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#D93025" BorderThickness="2" />
+                                    <Button Tag="#137333" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#137333" BorderThickness="2" />
                                 </StackPanel>
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
-                            <!-- Corner Radius -->
-                            <Grid>
+                            <!-- Corner Radius (Vivaldi-style Slider + Quick Presets + Viewport Rounding) -->
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="CornerRadiusLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <StackPanel x:Name="CornerRadiusPanel" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                                    <Button Tag="6" Click="RadiusBtn_Click" Content="6px" CornerRadius="6" Padding="10,6" />
-                                    <Button Tag="12" Click="RadiusBtn_Click" Content="12px" CornerRadius="8" Padding="10,6" />
-                                    <Button Tag="16" Click="RadiusBtn_Click" Content="16px" CornerRadius="10" Padding="10,6" />
+                                <Slider x:Name="CornerRadiusSlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <StackPanel x:Name="CornerRadiusPanel" Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                                    <Button Tag="0" Click="RadiusBtn_Click" Content="0" CornerRadius="4" Padding="8,4" />
+                                    <Button Tag="6" Click="RadiusBtn_Click" Content="6" CornerRadius="6" Padding="8,4" />
+                                    <Button Tag="12" Click="RadiusBtn_Click" Content="12" CornerRadius="8" Padding="8,4" />
+                                    <Button Tag="18" Click="RadiusBtn_Click" Content="18" CornerRadius="10" Padding="8,4" />
+                                    <TextBlock x:Name="CornerRadiusValueText" VerticalAlignment="Center" Margin="6,0,0,0" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
                                 </StackPanel>
+                            </Grid>
+                            <Grid>
+                                <TextBlock x:Name="ApplyRadiusViewportLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="ApplyRadiusViewportToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
-                            <!-- Bookmarks bar -->
+                            <!-- Custom Theme Color Overrides -->
                             <Grid>
-                                <TextBlock x:Name="ShowBookmarksBarLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowBookmarksBarToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
+                                <TextBlock x:Name="CustomColorsTitleText" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" VerticalAlignment="Center" />
+                                <Button x:Name="ClearCustomColorsBtn" HorizontalAlignment="Right" Click="ClearCustomColorsBtn_Click" Padding="10,4" CornerRadius="6" FontSize="12" Background="{StaticResource AuraSurfaceHighBrush}" />
+                            </Grid>
+                            <Grid ColumnSpacing="10" RowSpacing="10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBox x:Name="CustomBgBox" Grid.Row="0" Grid.Column="0" PlaceholderText="#10131A" LostFocus="CustomColorBox_LostFocus" />
+                                <TextBox x:Name="CustomSurfaceBox" Grid.Row="0" Grid.Column="1" PlaceholderText="#1D2027" LostFocus="CustomColorBox_LostFocus" />
+                                <TextBox x:Name="CustomTextBox" Grid.Row="1" Grid.Column="0" PlaceholderText="#E0E2EC" LostFocus="CustomColorBox_LostFocus" />
+                                <TextBox x:Name="CustomHighlightBox" Grid.Row="1" Grid.Column="1" PlaceholderText="#ADC7FF" LostFocus="CustomColorBox_LostFocus" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -181,13 +286,28 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
-                                <TextBlock x:Name="HibernateTabsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="HibernateTabsToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                                <TextBlock x:Name="CompactTabsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="CompactTabsToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
+                                <TextBlock x:Name="ShowCloseInactiveLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="ShowCloseInactiveToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
                                 <TextBlock x:Name="OpenTabNextLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                                 <ToggleSwitch x:Name="OpenTabNextToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
+                                <TextBlock x:Name="HibernateTabsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="HibernateTabsToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
+                                <TextBlock x:Name="RestoreSessionLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="RestoreSessionToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
@@ -224,6 +344,11 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
+                                <TextBlock x:Name="SelectAllFocusLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="SelectAllFocusToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
                                 <TextBlock x:Name="HttpsOnlyLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                                 <ToggleSwitch x:Name="HttpsOnlyToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                             </Grid>
@@ -240,60 +365,106 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 3. Toolbar Editor -->
-                <StackPanel x:Name="SectionToolbar" Visibility="Collapsed" Spacing="12">
+                <!-- 3. Vivaldi-style Toolbar & Panel Editor -->
+                <StackPanel x:Name="SectionToolbar" Visibility="Collapsed" Spacing="14">
                     <Grid>
                         <TextBlock x:Name="ToolbarTitleText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                         <Button x:Name="ResetToolbarBtn" HorizontalAlignment="Right" Click="ResetToolbarBtn_Click" CornerRadius="8" Padding="12,6" Background="{StaticResource AuraSurfaceHighBrush}" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                     </Grid>
-                    <TextBlock x:Name="ToolbarDescText" FontSize="13" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <TextBlock x:Name="ToolbarDescText" FontSize="13" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
 
+                    <!-- Panel Visibility Switches -->
                     <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
-                        <StackPanel Spacing="12">
-                            <TextBlock x:Name="TopAddressBarGroupLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                        <StackPanel Spacing="10">
+                            <TextBlock x:Name="PanelVisibilityGroupLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            <Grid><TextBlock x:Name="ShowTabBarLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ShowTabBarToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" /></Grid>
+                            <Grid><TextBlock x:Name="ShowAddressBarLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ShowAddressBarToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" /></Grid>
+                            <Grid><TextBlock x:Name="ShowBookmarksBarLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ShowBookmarksBarToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" /></Grid>
+                            <Grid><TextBlock x:Name="ShowSidebarRailLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ShowSidebarRailToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" /></Grid>
+                            <Grid><TextBlock x:Name="ShowStatusBarLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ShowStatusBarToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" /></Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Vivaldi Visual Drag & Drop Panel Constructor -->
+                    <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
+                        <StackPanel Spacing="14">
                             <Grid>
-                                <TextBlock x:Name="ShowBackForwardLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowBackForwardToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ShowHomeBtnLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowHomeBtnToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ShowDownloadsBtnLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowDownloadsBtnToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                                <TextBlock x:Name="EditingPanelLabel" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                    <Button x:Name="EditPanelAddressBtn" Tag="address" Click="EditPanelSelect_Click" Padding="10,6" CornerRadius="8" />
+                                    <Button x:Name="EditPanelStatusBtn" Tag="status" Click="EditPanelSelect_Click" Padding="10,6" CornerRadius="8" />
+                                    <Button x:Name="EditPanelSidebarBtn" Tag="sidebar" Click="EditPanelSelect_Click" Padding="10,6" CornerRadius="8" />
+                                </StackPanel>
                             </Grid>
 
-                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" Margin="0,4" />
-                            <TextBlock x:Name="LeftSidebarGroupLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
-                            <Grid>
-                                <TextBlock x:Name="ShowSidebarRailLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowSidebarRailToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <TextBlock x:Name="ActivePanelItemsLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
 
-                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" Margin="0,4" />
-                            <TextBlock x:Name="BottomStatusBarGroupLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
-                            <Grid>
-                                <TextBlock x:Name="ShowStatusBarLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowStatusBarToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ShowPageTilingLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowPageTilingToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ShowScreenshotBtnLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowScreenshotBtnToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ShowZoomControlsLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ShowZoomControlsToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                            </Grid>
+                            <ListView x:Name="ActivePanelItemsList"
+                                      MaxHeight="300"
+                                      CanDragItems="True"
+                                      CanReorderItems="True"
+                                      AllowDrop="True"
+                                      SelectionMode="None"
+                                      DragItemsCompleted="ActivePanelItemsList_DragItemsCompleted">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource AuraSurfaceHighBrush}" CornerRadius="8" Padding="10,6" Margin="0,0,0,4">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Grid.Column="0" Glyph="&#xE700;" FontSize="12" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                                <FontIcon Grid.Column="1" Glyph="{Binding Glyph}" FontSize="13" Foreground="{StaticResource AuraPrimaryBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Label}" FontSize="13" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2">
+                                                    <Button Tag="{Binding Index}" Click="ToolbarMoveUp_Click" Width="26" Height="26" Padding="0" Background="Transparent" BorderThickness="0"><FontIcon Glyph="&#xE70E;" FontSize="10" /></Button>
+                                                    <Button Tag="{Binding Index}" Click="ToolbarMoveDown_Click" Width="26" Height="26" Padding="0" Background="Transparent" BorderThickness="0"><FontIcon Glyph="&#xE70D;" FontSize="10" /></Button>
+                                                    <Button Tag="{Binding Index}" Click="ToolbarRemoveItem_Click" Visibility="{Binding RemoveVisibility}" Width="26" Height="26" Padding="0" Background="Transparent" BorderThickness="0"><FontIcon Glyph="&#xE711;" FontSize="10" /></Button>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <TextBlock x:Name="AvailableItemsLabel" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                            <ItemsControl x:Name="AvailablePanelItemsControl">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="172" ItemHeight="38" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Tag="{Binding Token}"
+                                                Click="ToolbarAddAvailable_Click"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Margin="0,0,6,6"
+                                                Padding="10,6"
+                                                CornerRadius="8"
+                                                Background="{StaticResource AuraSurfaceHighBrush}"
+                                                BorderBrush="{StaticResource AuraOutlineVariantBrush}"
+                                                BorderThickness="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE710;" FontSize="10" Foreground="{StaticResource AuraPrimaryBrush}" />
+                                                <FontIcon Glyph="{Binding Glyph}" FontSize="12" />
+                                                <TextBlock Text="{Binding Label}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
                 </StackPanel>
 
-                <!-- 4. Privacy & Security -->
+                <!-- 4. Privacy & Performance -->
                 <StackPanel x:Name="SectionPrivacy" Visibility="Collapsed" Spacing="12">
                     <TextBlock x:Name="PrivacyTitleText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                     <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
@@ -311,8 +482,23 @@
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
+                                <TextBlock x:Name="StatusAdBlockLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="StatusAdBlockToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
                                 <TextBlock x:Name="DohLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                                 <ToggleSwitch x:Name="DohToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
+                                <TextBlock x:Name="BlockPopupsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="BlockPopupsToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid>
+                                <TextBlock x:Name="SmoothScrollingLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="SmoothScrollingToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
                             <Grid>
@@ -349,19 +535,7 @@
                     </Border>
                 </StackPanel>
 
-                <!-- 6. AI Assistant -->
-                <StackPanel x:Name="SectionAi" Visibility="Collapsed" Spacing="12">
-                    <TextBlock x:Name="AiTitleText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                    <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
-                        <StackPanel Spacing="14">
-                            <TextBox x:Name="AiEndpointBox" LostFocus="AiSettings_LostFocus" />
-                            <PasswordBox x:Name="AiApiKeyBox" LostFocus="AiSettings_LostFocus" />
-                            <TextBox x:Name="AiModelBox" LostFocus="AiSettings_LostFocus" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-
-                <!-- 7. Updates & About -->
+                <!-- 6. Updates & About -->
                 <StackPanel x:Name="SectionUpdates" Visibility="Collapsed" Spacing="12">
                     <TextBlock x:Name="UpdatesTitleText" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                     <Border Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
@@ -402,7 +576,7 @@
                                         CornerRadius="8"
                                         Padding="14,8" />
                             </StackPanel>
-                            <ProgressBar x:Name="UpdateProgressBar" Visibility="Collapsed" Minimum="0" Maximum="100" />
+                            <ProgressBar x:Name="UpdateProgressBar" Visibility="Collapsed" />
                             <TextBlock x:Name="UpdateStatusText" FontSize="13" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>

@@ -1,13 +1,24 @@
-# HANDOFF — Aura Browser
+# Aura Browser — Handoff
 
-## Текущее состояние
-- **Релиз v1.0.1 (все исправления по итогам живого E2E и Visual QA)**:
-  - Инициализация профиля WebView2 при старте через фоновый `CoreWebView2Controller` (`IsVisible = false`), без блокировки UI Automation и без ошибки при установке расширений до открытия веб-сайта.
-  - Фильтрация системных компонентов Edge (`Microsoft Clipboard Extension`, `Microsoft Edge PDF Viewer`) из списка расширений; рабочий пресет `JSON Viewer Pro` (`eifflpmocdbdmepbjaopkkhbfmdgijcc`); увеличение высоты карточек расширений (`ItemHeight="208"`) для исключения клиппинга; автозакрытие `ExtensionPopupOverlay` при смене вкладок и повторном клике.
-  - Адаптивная вёрстка `SettingsView` (`HorizontalScrollBarVisibility="Disabled"`, `ColumnDefinition Width="*" MaxWidth="760"`) для узких окон, Split View и левых вкладок; кнопка очистки кэша/cookies WebView2.
-  - Реальные favicon сайтов (`CoreWebView2.FaviconChanged`), индикатор загрузки (`ProgressBar`), локальный стек `Назад`/`Вперёд` между `aura://` и веб-сайтами, средняя кнопка мыши на вкладках, Mute/CloseOthers/AddToSpeedDial, поиск в закладках и истории, улучшенный дизайн AI-чата, исправление `OmniboxPopup` и стрелок `Up`/`Down`, подсказки `ToolTip` на всех кнопках.
-- Репозиторий: `https://github.com/C0dece/AuraBrowser` (теги `v1.0.0`, `v1.0.1`).
+## Текущий релиз и статус
+- **Версия**: `v1.0.2` (`AuraBrowser.exe`, `.NET 8`, `WindowsAppSDK 1.7.260224002`, unpackaged x64 self-contained).
+- **Репозиторий**: `https://github.com/C0dece/AuraBrowser` (`main`).
 
-## Проверка
-- E2E UIA-тест на живом окне `AuraBrowser.exe`: загрузка `https://github.com/` с favicon, установка `Dark Reader` из Chrome Web Store, закрепление и открытие popup, сохранение расширения после перезапуска, проверка обновлений через GitHub Releases API, переключение темы и `Left` вкладок, 0 ошибок в Event Log.
-- Сборка `scripts/build-release.ps1 -Version "1.0.1"` и публикация GitHub Release `v1.0.1`.
+## Что реализовано и исправлено в v1.0.2
+- **Стабильность и устранение вылетов**:
+  - Глобальные обработчики исключений + лог `%LocalAppData%\AuraBrowser\crash.log`.
+  - Прямое отмонтирование дочерних `WebView2` / `View` (`_mountedPaneContents` + `VisualTreeHelper.GetParent`) перед `Close()` и при перестроении сетки.
+  - Гарантия уникальных вкладок в каждом тайле `Split` / `Grid2x2` (клик по уже видимой в сплите вкладке переводит фокус без вырывания `WebView2`, переключение вкладок/тайлов не пересоздаёт дерево без нужды).
+  - Безопасная поточная загрузка фавиконок (`FaviconChanged` -> `byte[]` -> UI `BitmapImage`), обработка `CoreWebView2.ProcessFailed`.
+  - Исправлен `SettingsView` XAML parse (`RangeBase.Minimum` задаются в C#-конструкторе под `_isLoadingUi`).
+- **Омнибокс, Поисковики, Пространства, Загрузки**:
+  - Стиль `AuraOmniboxTextBoxStyle` выравнивает текст строго по вертикальному центру; убрано текстовое название поисковика из пилюли омнибокса; кружки заменены на векторные/брендовые иконки (`SearchEngineIconFactory`).
+  - Пространства: исправлена вёрстка счётчиков вкладок (не наезжают на имя), явный UTF-8 без BOM (`PersistenceService`), выбор иконки пространства (`IconGlyph`) вместо кружков.
+  - Загрузки открываются выпадающим `DownloadsFlyout` справа возле адресной строки.
+  - Встроенный AI-ассистент скрыт и отключён (`EnableAiAssistant = false`).
+- **Управление в стиле Vivaldi & StartAllBack**:
+  - Контекстные меню (ПКМ) на вкладках (Обновить, Дублировать, Сплит, Закрепить, Звук, Переместить в пространство, Копировать URL, Закладка, Усыпить, Открыть закрытую `Ctrl+Shift+T`, Закрыть справа/другие/текущую) и на всех панелях (видимость панелей, положение вкладок, быстрый переход в редактор панелей).
+  - Drag & Drop закладок (изменение порядка, перетаскивание в таб-бар и в оверлей сплит-зон `DragDropOverlay` поверх `WebView2`).
+  - Полноценный визуальный редактор панелей (перетаскивание кнопок, разделителей `Separator`/`FlexibleSpace`, вверх/вниз/добавить/удалить для Адресной панели, Строки состояния и Боковой панели).
+  - Расширенная система тем: пресеты (Aura, Адаптивная Windows, Стекло StartAllBack, Ночной неон, Строгий 0px, Светлый шёлк), `ConfigurableAcrylicBackdrop` (`AcrylicClear`), `MicaAlt`, чтение акцента и темы Windows (`UISettings`), слайдеры прозрачности/тонировки, живое скругление углов (`0..20px` + скругление рамки веб-контента как в Vivaldi), плотность интерфейса и пользовательские HEX-цвета.
+  - Иконка приложения `Assets/AuraBrowser.ico` (16–256px) подключена в `.csproj` и `AppWindow.SetIcon`.

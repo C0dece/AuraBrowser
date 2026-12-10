@@ -42,12 +42,32 @@ namespace WebView2_WinUI3_Sample.Services
             Updates = new UpdateService(Persistence);
 
             Settings = Persistence.LoadOrDefault("settings.json", () => new BrowserSettings());
+            Settings.Toolbar ??= new ToolbarCustomization();
+            if (Settings.Toolbar.AddressBarOrder == null || Settings.Toolbar.AddressBarOrder.Count == 0)
+            {
+                Settings.Toolbar.AddressBarOrder = ToolbarCustomization.DefaultAddressBarOrder();
+            }
+            if (Settings.Toolbar.StatusBarOrder == null || Settings.Toolbar.StatusBarOrder.Count == 0)
+            {
+                Settings.Toolbar.StatusBarOrder = ToolbarCustomization.DefaultStatusBarOrder();
+            }
+            if (Settings.Toolbar.SidebarRailOrder == null || Settings.Toolbar.SidebarRailOrder.Count == 0)
+            {
+                Settings.Toolbar.SidebarRailOrder = ToolbarCustomization.DefaultSidebarRailOrder();
+            }
             Loc.SetLanguage(Settings.Language);
 
             Session = Persistence.LoadOrDefault("session.json", PersistenceService.CreateDefaultSession);
             if (Session.Workspaces.Count == 0)
             {
                 Session = PersistenceService.CreateDefaultSession();
+            }
+            foreach (var ws in Session.Workspaces)
+            {
+                if (string.IsNullOrWhiteSpace(ws.IconGlyph))
+                {
+                    ws.IconGlyph = ws.Id == "work" ? "\uE821" : (ws.Id == "dev" ? "\uE943" : "\uE80F");
+                }
             }
             if (string.IsNullOrEmpty(Session.ActiveWorkspaceId) || Session.Workspaces.All(w => w.Id != Session.ActiveWorkspaceId))
             {
@@ -110,6 +130,20 @@ namespace WebView2_WinUI3_Sample.Services
         public void RemoveBookmark(string id)
         {
             Bookmarks.RemoveAll(b => b.Id == id);
+            Persistence.Save("bookmarks.json", Bookmarks);
+            BookmarksChanged?.Invoke();
+        }
+
+        public void ReorderBookmark(string sourceBookmarkId, string targetBookmarkId)
+        {
+            if (sourceBookmarkId == targetBookmarkId) return;
+            var srcIdx = Bookmarks.FindIndex(b => b.Id == sourceBookmarkId);
+            var dstIdx = Bookmarks.FindIndex(b => b.Id == targetBookmarkId);
+            if (srcIdx < 0 || dstIdx < 0) return;
+
+            var item = Bookmarks[srcIdx];
+            Bookmarks.RemoveAt(srcIdx);
+            Bookmarks.Insert(dstIdx, item);
             Persistence.Save("bookmarks.json", Bookmarks);
             BookmarksChanged?.Invoke();
         }
