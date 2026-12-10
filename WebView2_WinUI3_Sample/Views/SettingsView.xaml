@@ -74,9 +74,17 @@
             </StackPanel>
         </Border>
 
-        <!-- Right Settings Content (single-column flow max 760px) -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="32,28">
-            <StackPanel MaxWidth="760" HorizontalAlignment="Left" Width="760">
+        <!-- Right Settings Content (single-column flow max 760px, clamped to viewport) -->
+        <ScrollViewer Grid.Column="1"
+                      HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="24,24">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="760" />
+                </Grid.ColumnDefinitions>
+                <StackPanel HorizontalAlignment="Stretch">
 
                 <!-- 0. Appearance & Window -->
                 <StackPanel x:Name="SectionAppearance" Spacing="12">
@@ -312,7 +320,11 @@
                                 <ToggleSwitch x:Name="ClearOnExitToggle" HorizontalAlignment="Right" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" MinWidth="0" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
-                            <Button x:Name="ClearHistoryNowBtn" Click="ClearHistoryNowBtn_Click" CornerRadius="8" Padding="14,8" Background="{StaticResource AuraSurfaceHighBrush}" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button x:Name="ClearHistoryNowBtn" Click="ClearHistoryNowBtn_Click" CornerRadius="8" Padding="14,8" Background="{StaticResource AuraSurfaceHighBrush}" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <Button x:Name="ClearBrowsingDataBtn" Click="ClearBrowsingDataBtn_Click" CornerRadius="8" Padding="14,8" Background="{StaticResource AuraSurfaceHighBrush}" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                            </StackPanel>
+                            <TextBlock x:Name="PrivacyActionStatusText" Visibility="Collapsed" FontSize="12" Foreground="{StaticResource AuraSuccessBrush}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -396,7 +408,8 @@
                     </Border>
                 </StackPanel>
 
-            </StackPanel>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

@@ -41,9 +41,7 @@ namespace WebView2_WinUI3_Sample.Services
             "segment.io",
             "amplitude.com",
             "clarity.ms",
-            "bing.com", // only bat.bing.com checked via suffix/exact below
             "bat.bing.com",
-            "tiktok.com",
             "ads.tiktok.com",
             "pixel.wp.com"
         };
@@ -76,16 +74,11 @@ namespace WebView2_WinUI3_Sample.Services
                 return true;
             }
 
-            if (level == AdBlockerLevel.Strict)
+            if (level == AdBlockerLevel.Strict && MatchesHostList(host, StrictExtraHosts))
             {
-                if (host.Equals("bat.bing.com", StringComparison.OrdinalIgnoreCase) ||
-                    host.Equals("ads.tiktok.com", StringComparison.OrdinalIgnoreCase) ||
-                    (MatchesHostList(host, StrictExtraHosts) && !host.EndsWith("bing.com", StringComparison.OrdinalIgnoreCase) && !host.EndsWith("tiktok.com", StringComparison.OrdinalIgnoreCase)))
-                {
-                    TotalBlockedCount++;
-                    BlockedCountChanged?.Invoke(TotalBlockedCount);
-                    return true;
-                }
+                TotalBlockedCount++;
+                BlockedCountChanged?.Invoke(TotalBlockedCount);
+                return true;
             }
 
             return false;

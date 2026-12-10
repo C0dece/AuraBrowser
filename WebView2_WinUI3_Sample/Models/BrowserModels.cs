@@ -198,6 +198,15 @@ namespace WebView2_WinUI3_Sample.Models
 
         [JsonIgnore]
         public bool IsSecure { get; set; } = true;
+
+        [JsonIgnore]
+        public object? FaviconSource { get; set; }
+
+        [JsonIgnore]
+        public Stack<string> InternalBackStack { get; } = new();
+
+        [JsonIgnore]
+        public Stack<string> InternalForwardStack { get; } = new();
     }
 
     public class SessionState

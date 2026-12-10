@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -21,6 +22,7 @@ namespace WebView2_WinUI3_Sample
     public sealed partial class MainWindow : Window
     {
         private CoreWebView2Environment? _webViewEnv;
+        private CoreWebView2Controller? _backgroundProfileController;
         private readonly Dictionary<string, WebView2> _tabWebViews = new();
         private readonly Dictionary<string, SpeedDialView> _tabSpeedDials = new();
         private SettingsView? _settingsView;
@@ -63,24 +65,44 @@ namespace WebView2_WinUI3_Sample
 
             Closed += MainWindow_Closed;
 
+            App.State.Extensions.ProfileInitializer = EnsureBackgroundProfileAsync;
+
             InitializeEnvironmentAndSession();
             ApplyThemeAndSettings();
             ApplyLocalizedTexts();
             StartHibernateTimer();
         }
 
-        private async void InitializeEnvironmentAndSession()
+        private async Task<CoreWebView2Profile?> EnsureBackgroundProfileAsync()
         {
-            try
+            if (_webViewEnv == null)
             {
-                var options = new CoreWebView2EnvironmentOptions
-                {
-                    AreBrowserExtensionsEnabled = true
-                };
+                var options = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true };
                 _webViewEnv = await CoreWebView2Environment.CreateWithOptionsAsync(
                     null,
                     App.State.Persistence.WebView2ProfileDir,
                     options);
+            }
+
+            if (_backgroundProfileController == null)
+            {
+                var hwnd = (ulong)WindowNative.GetWindowHandle(this);
+                var winRef = CoreWebView2ControllerWindowReference.CreateFromWindowHandle(hwnd);
+                _backgroundProfileController = await _webViewEnv.CreateCoreWebView2ControllerAsync(winRef);
+                _backgroundProfileController.IsVisible = false;
+            }
+            return _backgroundProfileController.CoreWebView2?.Profile;
+        }
+
+        private async void InitializeEnvironmentAndSession()
+        {
+            try
+            {
+                var profile = await EnsureBackgroundProfileAsync();
+                if (profile != null)
+                {
+                    await App.State.Extensions.AttachProfileAsync(profile);
+                }
             }
             catch
             {
@@ -227,6 +249,8 @@ namespace WebView2_WinUI3_Sample
             ClearSiteDataBtn.Content = loc.T("ClearSiteData");
 
             DrawerClearHistoryBtn.Content = loc.T("ClearHistory");
+            BookmarksFilterBox.PlaceholderText = loc.T("FilterPlaceholder");
+            HistoryFilterBox.PlaceholderText = loc.T("FilterPlaceholder");
             DrawerOpenDownloadsFolderBtn.Content = loc.T("OpenFolder");
             DrawerClearDownloadsBtn.Content = loc.T("ClearDownloads");
             NoteTitleBox.PlaceholderText = loc.T("TitleLabel");
@@ -252,10 +276,36 @@ namespace WebView2_WinUI3_Sample
                 StatusText.Text = loc.T("Ready");
             }
 
+            SetBtnTooltip(TabSearchBtn, loc.T("TabSearchPlaceholder"));
+            SetBtnTooltip(WorkspaceBtn, loc.T("Workspaces"));
+            SetBtnTooltip(NewTabTopBtn, loc.T("NewTab"));
+            SetBtnTooltip(BackBtn, loc.T("Back"));
+            SetBtnTooltip(ForwardBtn, loc.T("Forward"));
+            SetBtnTooltip(ReloadBtn, loc.T("Reload"));
+            SetBtnTooltip(HomeBtn, loc.T("Home"));
+            SetBtnTooltip(SiteInfoBtn, loc.T("ConnectionSecure"));
+            SetBtnTooltip(BookmarkStarBtn, loc.T("BookmarkPage"));
+            SetBtnTooltip(ExtensionsToolbarBtn, loc.T("Extensions"));
+            SetBtnTooltip(DownloadsToolbarBtn, loc.T("Downloads"));
+            SetBtnTooltip(BrowserMenuBtn, loc.T("AppName"));
+            SetBtnTooltip(RailBookmarksBtn, loc.T("Bookmarks"));
+            SetBtnTooltip(RailHistoryBtn, loc.T("History"));
+            SetBtnTooltip(RailDownloadsBtn, loc.T("Downloads"));
+            SetBtnTooltip(RailNotesBtn, loc.T("Notes"));
+            SetBtnTooltip(RailAiBtn, loc.T("AiAssistant"));
+            SetBtnTooltip(RailExtensionsBtn, loc.T("Extensions"));
+            SetBtnTooltip(RailSettingsBtn, loc.T("Settings"));
+
             BuildMainMenuFlyout();
             BuildSearchEngineMenu();
             UpdateAdBlockStatusText();
             UpdateDrawerTitle();
+        }
+
+        private static void SetBtnTooltip(DependencyObject obj, string text)
+        {
+            ToolTipService.SetToolTip(obj, text);
+            AutomationProperties.SetName(obj, text);
         }
 
         private void RenderAllChrome()
@@ -303,6 +353,8 @@ namespace WebView2_WinUI3_Sample
                 try { wv.Close(); } catch { }
             }
             _tabWebViews.Clear();
+            try { _backgroundProfileController?.Close(); } catch { }
+            _backgroundProfileController = null;
         }
 
         private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)

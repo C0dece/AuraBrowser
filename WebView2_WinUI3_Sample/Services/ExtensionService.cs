@@ -23,6 +23,7 @@ namespace WebView2_WinUI3_Sample.Services
         public event Action? ExtensionsChanged;
 
         public IReadOnlyList<InstalledExtensionMeta> Extensions => _extensions;
+        public Func<Task<CoreWebView2Profile?>>? ProfileInitializer { get; set; }
 
         public ExtensionService(PersistenceService persistence)
         {
@@ -30,6 +31,35 @@ namespace WebView2_WinUI3_Sample.Services
             _httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0");
             _extensions = _persistence.LoadOrDefault("extensions_meta.json", () => new List<InstalledExtensionMeta>());
+            if (_extensions.RemoveAll(e => string.IsNullOrWhiteSpace(e.FolderPath) || IsBuiltInEdgeExtension(e.Name)) > 0)
+            {
+                SaveMetadata();
+            }
+        }
+
+        private static bool IsBuiltInEdgeExtension(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            return name.Equals("Microsoft Clipboard Extension", StringComparison.OrdinalIgnoreCase) ||
+                   name.Equals("Microsoft Edge PDF Viewer", StringComparison.OrdinalIgnoreCase) ||
+                   name.StartsWith("Microsoft Edge ", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<CoreWebView2Profile?> EnsureProfileAttachedAsync()
+        {
+            if (_attachedProfile != null)
+            {
+                return _attachedProfile;
+            }
+            if (ProfileInitializer != null)
+            {
+                var prof = await ProfileInitializer();
+                if (prof != null)
+                {
+                    await AttachProfileAsync(prof);
+                }
+            }
+            return _attachedProfile;
         }
 
         public async Task AttachProfileAsync(CoreWebView2Profile profile)
@@ -88,9 +118,13 @@ namespace WebView2_WinUI3_Sample.Services
                     }
                 }
 
-                // Also track extensions already inside WebView2 profile that aren't in metadata yet
+                // Skip built-in Microsoft Edge system extensions (PDF Viewer, Clipboard, etc.)
                 foreach (var ext in existing)
                 {
+                    if (IsBuiltInEdgeExtension(ext.Name))
+                    {
+                        continue;
+                    }
                     if (_extensions.All(m => m.WebView2ExtensionId != ext.Id && !string.Equals(m.Name, ext.Name, StringComparison.OrdinalIgnoreCase)))
                     {
                         _extensions.Add(new InstalledExtensionMeta
@@ -219,12 +253,13 @@ namespace WebView2_WinUI3_Sample.Services
                 meta.FolderPath = destFolder;
             }
 
-            if (_attachedProfile == null)
+            var profile = await EnsureProfileAttachedAsync();
+            if (profile == null)
             {
-                throw new InvalidOperationException("Профиль WebView2 ещё не инициализирован. Откройте любую вкладку и повторите попытку.");
+                throw new InvalidOperationException("Не удалось инициализировать профиль WebView2.");
             }
 
-            var loaded = await _attachedProfile.AddBrowserExtensionAsync(destFolder);
+            var loaded = await profile.AddBrowserExtensionAsync(destFolder);
             meta.WebView2ExtensionId = loaded.Id;
             meta.Id = !string.IsNullOrEmpty(meta.StoreId) ? meta.StoreId : loaded.Id;
             if (!string.IsNullOrWhiteSpace(loaded.Name) && meta.Name.StartsWith("__MSG_", StringComparison.Ordinal))

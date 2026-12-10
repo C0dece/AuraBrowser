@@ -15,12 +15,14 @@ namespace WebView2_WinUI3_Sample.Views
         private UpdateReleaseInfo? _pendingRelease;
 
         public event Action<string>? OpenUrlRequested;
+        public event Func<System.Threading.Tasks.Task>? ClearBrowsingDataRequested;
 
         public SettingsView()
         {
             this.InitializeComponent();
             Loaded += (_, _) => Refresh();
-            App.State.Loc.LanguageChanged += Refresh;
+            App.State.Loc.LanguageChanged += () => DispatcherQueue.TryEnqueue(Refresh);
+            App.State.SettingsChanged += () => DispatcherQueue.TryEnqueue(HighlightSelectedButtons);
             App.State.AdBlocker.BlockedCountChanged += _ =>
             {
                 DispatcherQueue.TryEnqueue(UpdateBlockedStats);
@@ -136,6 +138,7 @@ namespace WebView2_WinUI3_Sample.Views
                 ClearOnExitLabel.Text = loc.T("ClearOnExit");
                 ClearOnExitToggle.IsOn = s.ClearCookiesAndCacheOnExit;
                 ClearHistoryNowBtn.Content = loc.T("ClearHistory");
+                ClearBrowsingDataBtn.Content = loc.T("ClearBrowsingData");
                 UpdateBlockedStats();
 
                 // Shortcuts
@@ -403,6 +406,18 @@ namespace WebView2_WinUI3_Sample.Views
         private void ClearHistoryNowBtn_Click(object sender, RoutedEventArgs e)
         {
             App.State.ClearHistory();
+            PrivacyActionStatusText.Text = App.State.Loc.T("ClearHistory") + " — OK";
+            PrivacyActionStatusText.Visibility = Visibility.Visible;
+        }
+
+        private async void ClearBrowsingDataBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (ClearBrowsingDataRequested != null)
+            {
+                await ClearBrowsingDataRequested();
+            }
+            PrivacyActionStatusText.Text = App.State.Loc.T("BrowsingDataCleared");
+            PrivacyActionStatusText.Visibility = Visibility.Visible;
         }
 
         private async void CheckUpdatesBtn_Click(object sender, RoutedEventArgs e)

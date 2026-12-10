@@ -38,6 +38,7 @@ namespace WebView2_WinUI3_Sample
         public string FileName { get; init; } = string.Empty;
         public string FilePath { get; init; } = string.Empty;
         public string StatusDisplay { get; init; } = string.Empty;
+        public string OpenButtonText { get; init; } = "Открыть";
         public Visibility OpenVisibility { get; init; } = Visibility.Collapsed;
     }
 
@@ -60,11 +61,14 @@ namespace WebView2_WinUI3_Sample
     {
         public string Text { get; init; } = string.Empty;
         public Brush BubbleBrush { get; init; } = new SolidColorBrush(Colors.Transparent);
+        public Brush TextBrush { get; init; } = new SolidColorBrush(Colors.White);
+        public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
     }
 
     public sealed partial class MainWindow
     {
         private readonly List<ChatMessageModel> _chatHistory = new();
+        private string? _activePopupExtensionId;
 
         private void RenderWorkspaceButton()
         {
@@ -145,6 +149,17 @@ namespace WebView2_WinUI3_Sample
             RenderAllChrome();
         }
 
+        private void WorkspacesFlyout_Opening(object? sender, object e)
+        {
+            RenderWorkspaceButton();
+        }
+
+        private void TabSearchFlyout_Opening(object? sender, object e)
+        {
+            TabSearchInput.Text = string.Empty;
+            PopulateTabSearchResults(string.Empty);
+        }
+
         private void TabSearchBtn_Click(object sender, RoutedEventArgs e)
         {
             TabSearchInput.Text = string.Empty;
@@ -205,6 +220,11 @@ namespace WebView2_WinUI3_Sample
             var eng = App.State.GetDefaultSearchEngine();
             SearchEnginePillText.Text = eng.Name;
             SearchEngineDot.Fill = new SolidColorBrush(ThemeService.ParseHex(eng.BadgeHex, Color.FromArgb(255, 26, 115, 232)));
+        }
+
+        private void SiteInfoFlyout_Opening(object? sender, object e)
+        {
+            SiteInfoBtn_Click(this, new RoutedEventArgs());
         }
 
         private void SiteInfoBtn_Click(object sender, RoutedEventArgs e)
@@ -299,25 +319,49 @@ namespace WebView2_WinUI3_Sample
                         if (tab != null) NavigateActiveOrPane(tab, url);
                     }
                 };
+                ToolTipService.SetToolTip(btn, $"{bm.Title}\n{bm.Url}");
                 var menu = new MenuFlyout();
+                var openNew = new MenuFlyoutItem { Text = App.State.Loc.T("OpenInNewTab") };
+                openNew.Click += (_, _) => OpenNewTab(bm.Url);
                 var del = new MenuFlyoutItem { Text = App.State.Loc.T("Delete") };
                 del.Click += (_, _) => App.State.RemoveBookmark(bm.Id);
+                menu.Items.Add(openNew);
                 menu.Items.Add(del);
                 btn.ContextFlyout = menu;
 
                 BookmarksBarPanel.Children.Add(btn);
             }
 
-            DrawerBookmarksList.ItemsSource = App.State.Bookmarks.ToList();
+            ApplyBookmarksFilter();
         }
 
-        private void RenderHistoryDrawer()
+        private void BookmarksFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyBookmarksFilter();
+
+        private void ApplyBookmarksFilter()
         {
-            DrawerHistoryList.ItemsSource = App.State.History.Take(100).ToList();
+            var q = BookmarksFilterBox.Text?.Trim() ?? string.Empty;
+            DrawerBookmarksList.ItemsSource = string.IsNullOrEmpty(q)
+                ? App.State.Bookmarks.ToList()
+                : App.State.Bookmarks.Where(b => b.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || b.Url.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        private void RenderHistoryDrawer() => ApplyHistoryFilter();
+
+        private void HistoryFilterBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyHistoryFilter();
+
+        private void ApplyHistoryFilter()
+        {
+            var q = HistoryFilterBox.Text?.Trim() ?? string.Empty;
+            DrawerHistoryList.ItemsSource = (string.IsNullOrEmpty(q)
+                ? App.State.History
+                : App.State.History.Where(h => h.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || h.Url.Contains(q, StringComparison.OrdinalIgnoreCase)))
+                .Take(100)
+                .ToList();
         }
 
         private void RenderDownloadsDrawer()
         {
+            var openLabel = App.State.Loc.T("OpenFile");
             DrawerDownloadsList.ItemsSource = App.State.Downloads.Select(d =>
             {
                 string status = d.State == "InProgress" && d.TotalBytes > 0
@@ -328,6 +372,7 @@ namespace WebView2_WinUI3_Sample
                     FileName = d.FileName,
                     FilePath = d.FilePath,
                     StatusDisplay = status,
+                    OpenButtonText = openLabel,
                     OpenVisibility = d.State == "Completed" && File.Exists(d.FilePath) ? Visibility.Visible : Visibility.Collapsed
                 };
             }).ToList();
@@ -356,6 +401,12 @@ namespace WebView2_WinUI3_Sample
         {
             if (sender is Button btn && btn.Tag is string id)
             {
+                if (ExtensionPopupOverlay.Visibility == Visibility.Visible && _activePopupExtensionId == id)
+                {
+                    ExtensionPopupOverlay.Visibility = Visibility.Collapsed;
+                    _activePopupExtensionId = null;
+                    return;
+                }
                 var ext = App.State.Extensions.Extensions.FirstOrDefault(x => x.Id == id);
                 if (ext != null) OpenExtensionPopup(ext);
             }
@@ -369,6 +420,7 @@ namespace WebView2_WinUI3_Sample
                 return;
             }
 
+            _activePopupExtensionId = ext.Id;
             ExtensionPopupTitleText.Text = ext.Name;
             ExtensionPopupOverlay.Visibility = Visibility.Visible;
 
@@ -384,7 +436,15 @@ namespace WebView2_WinUI3_Sample
                 }
 
                 var rel = ext.PopupRelativePath.TrimStart('/');
-                ExtensionPopupWebView.Source = new Uri($"chrome-extension://{ext.WebView2ExtensionId}/{rel}");
+                var popupUrl = $"chrome-extension://{ext.WebView2ExtensionId}/{rel}";
+                if (ExtensionPopupWebView.CoreWebView2 != null)
+                {
+                    ExtensionPopupWebView.CoreWebView2.Navigate(popupUrl);
+                }
+                else
+                {
+                    ExtensionPopupWebView.Source = new Uri(popupUrl);
+                }
             }
             catch (Exception ex)
             {
@@ -395,6 +455,7 @@ namespace WebView2_WinUI3_Sample
         private void CloseExtensionPopup_Click(object sender, RoutedEventArgs e)
         {
             ExtensionPopupOverlay.Visibility = Visibility.Collapsed;
+            _activePopupExtensionId = null;
         }
 
         private void RailBtn_Click(object sender, RoutedEventArgs e)
@@ -565,14 +626,23 @@ namespace WebView2_WinUI3_Sample
         private void RenderAiChat()
         {
             var res = Application.Current.Resources;
-            var userBrush = (Brush)res["AuraSecondaryContainerBrush"];
+            var userBrush = (Brush)res["AuraPrimaryBrush"];
+            var userText = (Brush)res["AuraOnPrimaryBrush"];
             var botBrush = (Brush)res["AuraSurfaceHighBrush"];
+            var botText = (Brush)res["AuraOnSurfaceBrush"];
 
             AiChatList.ItemsSource = _chatHistory.Select(m => new ChatMessageVm
             {
                 Text = m.Text,
-                BubbleBrush = m.Role == "user" ? userBrush : botBrush
+                BubbleBrush = m.Role == "user" ? userBrush : botBrush,
+                TextBrush = m.Role == "user" ? userText : botText,
+                Alignment = m.Role == "user" ? HorizontalAlignment.Right : HorizontalAlignment.Left
             }).ToList();
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                AiChatScroller.ChangeView(null, AiChatScroller.ScrollableHeight, null);
+            });
         }
 
         private void ExtensionsToolbarBtn_Click(object sender, RoutedEventArgs e) => OpenNewTab("aura://extensions");

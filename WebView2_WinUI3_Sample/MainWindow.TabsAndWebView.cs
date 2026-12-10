@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
 using WebView2_WinUI3_Sample.Models;
 using WebView2_WinUI3_Sample.Services;
@@ -127,6 +128,7 @@ namespace WebView2_WinUI3_Sample
 
             tab.IsHibernated = false;
             tab.LastActiveUtc = DateTime.UtcNow;
+            ExtensionPopupOverlay.Visibility = Visibility.Collapsed;
 
             _paneTabIds[_activePaneIndex] = tab.Id;
             App.State.Session.ActiveTabPerWorkspace[tab.WorkspaceId] = tab.Id;
@@ -192,7 +194,7 @@ namespace WebView2_WinUI3_Sample
 
             var res = Application.Current.Resources;
             var activeBg = (Brush)res["AuraSurfaceHighestBrush"];
-            var inactiveBg = new SolidColorBrush(Color.FromArgb(90, 60, 65, 80));
+            var inactiveBg = (Brush)res["AuraTabInactiveBrush"];
             var activeBorder = (Brush)res["AuraPrimaryBrush"];
             var transparentBorder = new SolidColorBrush(Colors.Transparent);
             var fgBrush = (Brush)res["AuraOnSurfaceBrush"];
@@ -216,20 +218,42 @@ namespace WebView2_WinUI3_Sample
                     MaxWidth = vertical ? 194 : 210,
                     Opacity = tab.IsHibernated ? 0.55 : 1.0
                 };
+                card.PointerPressed += (_, args) =>
+                {
+                    if (args.GetCurrentPoint(card).Properties.IsMiddleButtonPressed)
+                    {
+                        args.Handled = true;
+                        CloseTab(tab.Id);
+                    }
+                };
 
                 var grid = new Grid { ColumnSpacing = 6 };
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var indicator = new TextBlock
+                FrameworkElement indicator;
+                if (!tab.IsLoading && tab.FaviconSource is ImageSource favImg)
                 {
-                    Text = tab.IsLoading ? "⟳" : (tab.IsPinned ? "📌" : GetTabInitial(tab)),
-                    FontSize = 11,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = isActive ? (Brush)res["AuraPrimaryBrush"] : fgMuted,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
+                    indicator = new Image
+                    {
+                        Source = favImg,
+                        Width = 14,
+                        Height = 14,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
+                else
+                {
+                    indicator = new TextBlock
+                    {
+                        Text = tab.IsLoading ? "⟳" : (tab.IsMuted ? "🔇" : GetTabInitial(tab)),
+                        FontSize = 11,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = isActive ? (Brush)res["AuraPrimaryBrush"] : fgMuted,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
                 Grid.SetColumn(indicator, 0);
 
                 var titleBtn = new Button
@@ -286,23 +310,50 @@ namespace WebView2_WinUI3_Sample
 
         private MenuFlyout BuildTabContextMenu(BrowserTabModel tab)
         {
+            var loc = App.State.Loc;
             var menu = new MenuFlyout();
-            var pinItem = new MenuFlyoutItem { Text = tab.IsPinned ? "Unpin" : "Pin" };
+
+            var pinItem = new MenuFlyoutItem { Text = tab.IsPinned ? loc.T("UnpinTab") : loc.T("PinTab") };
             pinItem.Click += (_, _) => { tab.IsPinned = !tab.IsPinned; App.State.SaveSession(); RenderTabs(); };
 
-            var dupItem = new MenuFlyoutItem { Text = "Duplicate" };
+            var muteItem = new MenuFlyoutItem { Text = tab.IsMuted ? loc.T("UnmuteTab") : loc.T("MuteTab") };
+            muteItem.Click += (_, _) =>
+            {
+                tab.IsMuted = !tab.IsMuted;
+                if (_tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CoreWebView2 != null)
+                {
+                    wv.CoreWebView2.IsMuted = tab.IsMuted;
+                }
+                App.State.SaveSession();
+                RenderTabs();
+            };
+
+            var dupItem = new MenuFlyoutItem { Text = loc.T("DuplicateTab") };
             dupItem.Click += (_, _) => OpenNewTab(tab.Url);
 
-            var sleepItem = new MenuFlyoutItem { Text = "Hibernate" };
+            var speedDialItem = new MenuFlyoutItem { Text = loc.T("AddToSpeedDial") };
+            speedDialItem.Click += (_, _) => App.State.AddSpeedDialTile(tab.WorkspaceId, tab.Title, tab.Url, "#1A73E8");
+
+            var sleepItem = new MenuFlyoutItem { Text = loc.T("HibernateTab") };
             sleepItem.Click += (_, _) => HibernateTab(tab);
 
-            var closeItem = new MenuFlyoutItem { Text = App.State.Loc.T("Close") };
+            var closeOthersItem = new MenuFlyoutItem { Text = loc.T("CloseOtherTabs") };
+            closeOthersItem.Click += (_, _) =>
+            {
+                var others = GetWorkspaceTabs(tab.WorkspaceId).Where(t => t.Id != tab.Id && !t.IsPinned).Select(t => t.Id).ToList();
+                foreach (var oid in others) CloseTab(oid);
+            };
+
+            var closeItem = new MenuFlyoutItem { Text = loc.T("Close") };
             closeItem.Click += (_, _) => CloseTab(tab.Id);
 
             menu.Items.Add(pinItem);
+            menu.Items.Add(muteItem);
             menu.Items.Add(dupItem);
+            menu.Items.Add(speedDialItem);
             menu.Items.Add(sleepItem);
             menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(closeOthersItem);
             menu.Items.Add(closeItem);
             return menu;
         }
@@ -456,6 +507,14 @@ namespace WebView2_WinUI3_Sample
         {
             var view = new SettingsView();
             view.OpenUrlRequested += url => OpenNewTab(url);
+            view.ClearBrowsingDataRequested += async () =>
+            {
+                var profile = _backgroundProfileController?.CoreWebView2?.Profile;
+                if (profile != null)
+                {
+                    await profile.ClearBrowsingDataAsync();
+                }
+            };
             return view;
         }
 
@@ -577,6 +636,31 @@ namespace WebView2_WinUI3_Sample
                     });
                 };
 
+                core.WindowCloseRequested += (_, _) =>
+                {
+                    DispatcherQueue.TryEnqueue(() => CloseTab(tab.Id));
+                };
+
+                core.FaviconChanged += async (_, _) =>
+                {
+                    try
+                    {
+                        using var stream = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png);
+                        if (stream != null && stream.Size > 0)
+                        {
+                            var bmp = new BitmapImage();
+                            await bmp.SetSourceAsync(stream);
+                            tab.FaviconSource = bmp;
+                            DispatcherQueue.TryEnqueue(RenderTabs);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                };
+
+                core.IsMuted = tab.IsMuted;
+
                 core.NewWindowRequested += (_, args) =>
                 {
                     args.Handled = true;
@@ -639,9 +723,15 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
-        private void NavigateActiveOrPane(BrowserTabModel tab, string rawInput)
+        private void NavigateActiveOrPane(BrowserTabModel tab, string rawInput, bool recordBackHistory = true)
         {
+            ExtensionPopupOverlay.Visibility = Visibility.Collapsed;
             var resolved = ResolveUserInputToUrl(rawInput);
+            if (recordBackHistory && !string.IsNullOrWhiteSpace(tab.Url) && !string.Equals(tab.Url, resolved, StringComparison.OrdinalIgnoreCase))
+            {
+                tab.InternalBackStack.Push(tab.Url);
+                tab.InternalForwardStack.Clear();
+            }
             tab.Url = resolved;
 
             if (resolved.StartsWith("aura://", StringComparison.OrdinalIgnoreCase))
@@ -649,6 +739,7 @@ namespace WebView2_WinUI3_Sample
                 tab.Title = ResolveInternalTitle(resolved);
                 tab.IsLoading = false;
                 tab.IsSecure = true;
+                tab.FaviconSource = null;
                 App.State.SaveSession();
                 RenderTabs();
                 RebuildTilingContent();
@@ -722,11 +813,15 @@ namespace WebView2_WinUI3_Sample
                 _isUpdatingOmniboxText = false;
             }
 
-            BackBtn.IsEnabled = tab.CanGoBack;
-            ForwardBtn.IsEnabled = tab.CanGoForward;
-            ReloadIcon.Glyph = tab.IsLoading ? "\uE711" : "\uE72C";
-
             bool isInternal = tab.Url.StartsWith("aura://", StringComparison.OrdinalIgnoreCase);
+            bool hasWebBack = !isInternal && _tabWebViews.TryGetValue(tab.Id, out var wvBack) && wvBack.CanGoBack;
+            bool hasWebForward = !isInternal && _tabWebViews.TryGetValue(tab.Id, out var wvFwd) && wvFwd.CanGoForward;
+
+            BackBtn.IsEnabled = hasWebBack || tab.InternalBackStack.Count > 0;
+            ForwardBtn.IsEnabled = hasWebForward || tab.InternalForwardStack.Count > 0;
+            ReloadIcon.Glyph = tab.IsLoading ? "\uE711" : "\uE72C";
+            PageLoadProgressBar.Visibility = tab.IsLoading ? Visibility.Visible : Visibility.Collapsed;
+
             SiteInfoIcon.Glyph = isInternal ? "\uE946" : (tab.IsSecure ? "\uE72E" : "\uE785");
 
             bool bookmarked = App.State.IsBookmarked(tab.Url);
@@ -781,18 +876,40 @@ namespace WebView2_WinUI3_Sample
         private void BackBtn_Click(object sender, RoutedEventArgs e)
         {
             var tab = GetActiveTab();
-            if (tab != null && _tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CanGoBack)
+            if (tab == null) return;
+
+            bool isInternal = tab.Url.StartsWith("aura://", StringComparison.OrdinalIgnoreCase);
+            if (!isInternal && _tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CanGoBack)
             {
                 wv.GoBack();
+                return;
+            }
+
+            if (tab.InternalBackStack.Count > 0)
+            {
+                tab.InternalForwardStack.Push(tab.Url);
+                var prev = tab.InternalBackStack.Pop();
+                NavigateActiveOrPane(tab, prev, recordBackHistory: false);
             }
         }
 
         private void ForwardBtn_Click(object sender, RoutedEventArgs e)
         {
             var tab = GetActiveTab();
-            if (tab != null && _tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CanGoForward)
+            if (tab == null) return;
+
+            bool isInternal = tab.Url.StartsWith("aura://", StringComparison.OrdinalIgnoreCase);
+            if (!isInternal && _tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CanGoForward)
             {
                 wv.GoForward();
+                return;
+            }
+
+            if (tab.InternalForwardStack.Count > 0)
+            {
+                tab.InternalBackStack.Push(tab.Url);
+                var next = tab.InternalForwardStack.Pop();
+                NavigateActiveOrPane(tab, next, recordBackHistory: false);
             }
         }
 
@@ -824,19 +941,39 @@ namespace WebView2_WinUI3_Sample
 
         private void AddressBar_GotFocus(object sender, RoutedEventArgs e)
         {
-            AddressBar.SelectAll();
+            DispatcherQueue.TryEnqueue(() => AddressBar.SelectAll());
         }
 
         private void AddressBar_LostFocus(object sender, RoutedEventArgs e)
         {
             DispatcherQueue.TryEnqueue(async () =>
             {
-                await Task.Delay(150);
+                await Task.Delay(220);
                 if (AddressBar.FocusState == FocusState.Unfocused)
                 {
                     OmniboxPopup.IsOpen = false;
                 }
             });
+        }
+
+        private void AddressBar_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            if (!OmniboxPopup.IsOpen || OmniboxSuggestionsList.Items.Count == 0) return;
+
+            if (e.Key == VirtualKey.Down)
+            {
+                e.Handled = true;
+                int next = OmniboxSuggestionsList.SelectedIndex + 1;
+                if (next >= OmniboxSuggestionsList.Items.Count) next = 0;
+                OmniboxSuggestionsList.SelectedIndex = next;
+            }
+            else if (e.Key == VirtualKey.Up)
+            {
+                e.Handled = true;
+                int prev = OmniboxSuggestionsList.SelectedIndex - 1;
+                if (prev < 0) prev = OmniboxSuggestionsList.Items.Count - 1;
+                OmniboxSuggestionsList.SelectedIndex = prev;
+            }
         }
 
         private void AddressBar_TextChanged(object sender, TextChangedEventArgs e)
@@ -916,6 +1053,8 @@ namespace WebView2_WinUI3_Sample
             }
 
             OmniboxSuggestionsList.ItemsSource = suggestions;
+            OmniboxSuggestionsList.SelectedIndex = -1;
+            OmniboxPopupBorder.Width = Math.Max(360, AddressBar.ActualWidth + 64);
             OmniboxPopup.VerticalOffset = 34;
             OmniboxPopup.IsOpen = suggestions.Count > 0;
         }
@@ -925,11 +1064,22 @@ namespace WebView2_WinUI3_Sample
             if (e.Key == VirtualKey.Enter && !string.IsNullOrWhiteSpace(AddressBar.Text))
             {
                 e.Handled = true;
+                var selected = OmniboxPopup.IsOpen ? OmniboxSuggestionsList.SelectedItem as OmniboxSuggestionVm : null;
                 OmniboxPopup.IsOpen = false;
+                if (selected != null)
+                {
+                    ExecuteOmniboxSuggestion(selected);
+                    return;
+                }
+
                 var tab = GetActiveTab();
                 if (tab != null)
                 {
                     NavigateActiveOrPane(tab, AddressBar.Text);
+                    _isUpdatingOmniboxText = true;
+                    AddressBar.Text = tab.Url;
+                    _isUpdatingOmniboxText = false;
+                    ContentTilingGrid.Focus(FocusState.Programmatic);
                 }
             }
             else if (e.Key == VirtualKey.Escape)
@@ -942,6 +1092,11 @@ namespace WebView2_WinUI3_Sample
         {
             if (e.ClickedItem is not OmniboxSuggestionVm item) return;
             OmniboxPopup.IsOpen = false;
+            ExecuteOmniboxSuggestion(item);
+        }
+
+        private void ExecuteOmniboxSuggestion(OmniboxSuggestionVm item)
+        {
             if (item.ActionType == "switch_tab")
             {
                 ActivateTab(item.TargetValue);
@@ -949,7 +1104,14 @@ namespace WebView2_WinUI3_Sample
             else
             {
                 var tab = GetActiveTab();
-                if (tab != null) NavigateActiveOrPane(tab, item.TargetValue);
+                if (tab != null)
+                {
+                    NavigateActiveOrPane(tab, item.TargetValue);
+                    _isUpdatingOmniboxText = true;
+                    AddressBar.Text = tab.Url;
+                    _isUpdatingOmniboxText = false;
+                    ContentTilingGrid.Focus(FocusState.Programmatic);
+                }
             }
         }
 

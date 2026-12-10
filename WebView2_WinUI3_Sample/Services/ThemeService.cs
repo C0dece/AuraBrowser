@@ -190,7 +190,7 @@ namespace WebView2_WinUI3_Sample.Services
         private static void UpdateAppResources(AuraPalette p, WindowMaterialOption material, int cornerRadius)
         {
             var res = Application.Current.Resources;
-            byte frameAlpha = material == WindowMaterialOption.Solid ? (byte)255 : (byte)204;
+            byte frameAlpha = material == WindowMaterialOption.Solid ? (byte)255 : (byte)170;
 
             SetBrush(res, "AuraPrimaryBrush", p.Primary);
             SetBrush(res, "AuraOnPrimaryBrush", p.OnPrimary);
@@ -198,8 +198,9 @@ namespace WebView2_WinUI3_Sample.Services
             SetBrush(res, "AuraOnSecondaryContainerBrush", p.OnSecondaryContainer);
 
             SetBrush(res, "AuraWindowFrameBrush", Color.FromArgb(frameAlpha, p.SurfaceContainer.R, p.SurfaceContainer.G, p.SurfaceContainer.B));
-            SetBrush(res, "AuraTitleBarBrush", Color.FromArgb(material == WindowMaterialOption.Solid ? (byte)255 : (byte)185, p.SurfaceContainerLowest.R, p.SurfaceContainerLowest.G, p.SurfaceContainerLowest.B));
-            SetBrush(res, "AuraToolbarBrush", Color.FromArgb(material == WindowMaterialOption.Solid ? (byte)255 : (byte)230, p.SurfaceContainerLow.R, p.SurfaceContainerLow.G, p.SurfaceContainerLow.B));
+            SetBrush(res, "AuraTitleBarBrush", Color.FromArgb(material == WindowMaterialOption.Solid ? (byte)255 : (byte)165, p.SurfaceContainerLowest.R, p.SurfaceContainerLowest.G, p.SurfaceContainerLowest.B));
+            SetBrush(res, "AuraToolbarBrush", Color.FromArgb(material == WindowMaterialOption.Solid ? (byte)255 : (byte)225, p.SurfaceContainerLow.R, p.SurfaceContainerLow.G, p.SurfaceContainerLow.B));
+            SetBrush(res, "AuraTabInactiveBrush", Color.FromArgb(145, p.SurfaceContainerHigh.R, p.SurfaceContainerHigh.G, p.SurfaceContainerHigh.B));
             SetBrush(res, "AuraSurfaceLowestBrush", p.SurfaceContainerLowest);
             SetBrush(res, "AuraSurfaceLowBrush", p.SurfaceContainerLow);
             SetBrush(res, "AuraSurfaceBrush", p.SurfaceContainer);

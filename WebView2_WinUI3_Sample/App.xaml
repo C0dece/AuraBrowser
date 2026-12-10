@@ -17,6 +17,7 @@
             <SolidColorBrush x:Key="AuraWindowFrameBrush" Color="#CC1D2027" />
             <SolidColorBrush x:Key="AuraTitleBarBrush" Color="#B90B0E15" />
             <SolidColorBrush x:Key="AuraToolbarBrush" Color="#E6191C23" />
+            <SolidColorBrush x:Key="AuraTabInactiveBrush" Color="#91272A31" />
             <SolidColorBrush x:Key="AuraSurfaceLowestBrush" Color="#0B0E15" />
             <SolidColorBrush x:Key="AuraSurfaceLowBrush" Color="#191C23" />
             <SolidColorBrush x:Key="AuraSurfaceBrush" Color="#1D2027" />

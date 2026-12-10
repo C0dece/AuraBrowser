@@ -37,7 +37,17 @@ namespace WebView2_WinUI3_Sample.Views
             this.InitializeComponent();
             Loaded += (_, _) => Refresh();
             App.State.Extensions.ExtensionsChanged += () => DispatcherQueue.TryEnqueue(Refresh);
-            App.State.Loc.LanguageChanged += Refresh;
+            App.State.Loc.LanguageChanged += () => DispatcherQueue.TryEnqueue(Refresh);
+        }
+
+        private void ExtensionsList_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (ExtensionsList.ItemsPanelRoot is VariableSizedWrapGrid grid)
+            {
+                double avail = e.NewSize.Width;
+                if (avail <= 0) return;
+                grid.ItemWidth = avail >= 880 ? Math.Floor(avail / 2.0) : avail;
+            }
         }
 
         public void Refresh()
@@ -189,6 +199,11 @@ namespace WebView2_WinUI3_Sample.Views
             if (_isLoadingUi) return;
             if (sender is ToggleSwitch ts && ts.Tag is string id)
             {
+                var current = App.State.Extensions.Extensions.FirstOrDefault(x => x.Id == id);
+                if (current == null || current.IsEnabled == ts.IsOn)
+                {
+                    return;
+                }
                 await App.State.Extensions.SetEnabledAsync(id, ts.IsOn);
             }
         }
