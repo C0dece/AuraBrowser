@@ -2,9 +2,10 @@
     x:Class="WebView2_WinUI3_Sample.Views.SpeedDialView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    x:Name="SpeedDialRootControl"
     Background="{StaticResource AuraBackgroundBrush}">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="32,28">
+    <ScrollViewer x:Name="RootScroll" VerticalScrollBarVisibility="Auto" Padding="32,28">
         <StackPanel MaxWidth="920" HorizontalAlignment="Stretch" Spacing="24">
             <!-- Header -->
             <Grid>
@@ -36,6 +37,7 @@
                     </Button>
                     <Button x:Name="CustomizeToolbarBtn"
                             Click="CustomizeToolbarBtn_Click"
+                            Style="{StaticResource AuraSelectableBtnStyle}"
                             Background="{StaticResource AuraSurfaceHighBrush}"
                             Foreground="{StaticResource AuraOnSurfaceBrush}"
                             BorderBrush="{StaticResource AuraOutlineVariantBrush}"
@@ -121,10 +123,10 @@
             </Border>
 
             <!-- Tiles Grid -->
-            <ItemsControl x:Name="TilesGrid">
+            <ItemsControl x:Name="TilesGrid" Loaded="TilesGrid_Loaded">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="172" ItemHeight="112" />
+                        <VariableSizedWrapGrid Orientation="Horizontal" ItemWidth="184" ItemHeight="120" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -133,7 +135,7 @@
                                 Background="{StaticResource AuraSurfaceLowBrush}"
                                 BorderBrush="{StaticResource AuraOutlineVariantBrush}"
                                 BorderThickness="1"
-                                CornerRadius="{StaticResource AuraCardCornerRadius}">
+                                CornerRadius="{Binding CardCornerRadius}">
                             <Grid Padding="14,12">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -156,20 +158,20 @@
                                     <Button Grid.Column="2"
                                             Tag="{Binding Id}"
                                             Click="DeleteTileBtn_Click"
-                                            Background="Transparent"
-                                            BorderThickness="0"
+                                            Style="{StaticResource AuraIconBtnStyle}"
                                             Padding="4"
-                                            Width="24"
-                                            Height="24">
+                                            Width="26"
+                                            Height="26">
                                         <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="{StaticResource AuraOnSurfaceVariantBrush}" />
                                     </Button>
                                 </Grid>
                                 <Button Grid.Row="1"
                                         Tag="{Binding Url}"
                                         Click="TileClick_Click"
+                                        Style="{StaticResource AuraSelectableBtnStyle}"
                                         Background="Transparent"
                                         BorderThickness="0"
-                                        Padding="0"
+                                        Padding="2"
                                         HorizontalAlignment="Stretch"
                                         HorizontalContentAlignment="Left"
                                         VerticalAlignment="Bottom">
@@ -180,6 +182,7 @@
                                                    Foreground="{StaticResource AuraOnSurfaceBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding HostDisplay}"
+                                                   Visibility="{Binding UrlVisibility}"
                                                    FontSize="11"
                                                    Foreground="{StaticResource AuraOnSurfaceVariantBrush}"
                                                    TextTrimming="CharacterEllipsis" />

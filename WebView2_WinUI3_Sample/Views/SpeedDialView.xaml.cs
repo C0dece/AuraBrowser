@@ -19,6 +19,8 @@ namespace WebView2_WinUI3_Sample.Views
         public string HostDisplay { get; init; } = string.Empty;
         public string Initial { get; init; } = "A";
         public SolidColorBrush BadgeBrush { get; init; } = new(Color.FromArgb(255, 26, 115, 232));
+        public Visibility UrlVisibility { get; init; } = Visibility.Visible;
+        public CornerRadius CardCornerRadius { get; init; } = new(12);
     }
 
     public sealed partial class SpeedDialView : UserControl
@@ -37,15 +39,30 @@ namespace WebView2_WinUI3_Sample.Views
         public void Refresh()
         {
             var loc = App.State.Loc;
-            int r = Math.Clamp(App.State.Settings.CornerRadius, 0, 20);
-            SpeedDialSearchBorder.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(22, r + 6));
-            AddTileBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, r));
-            CustomizeToolbarBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, r));
-            AddTilePanel.CornerRadius = new CornerRadius(r);
+            var s = App.State.Settings;
+            int omniboxR = s.RoundOmnibox ? Math.Clamp(s.OmniboxCornerRadius, 0, 24) : 0;
+            int btnR = s.RoundButtons ? Math.Clamp(s.ButtonsCornerRadius, 0, 20) : 0;
+            int cardR = s.RoundPopupsAndCards ? Math.Clamp(s.CardsCornerRadius, 0, 24) : 0;
+
+            SpeedDialSearchBorder.CornerRadius = new CornerRadius(omniboxR);
+            SpeedDialSearchBorder.Visibility = s.SpeedDialShowSearch ? Visibility.Visible : Visibility.Collapsed;
+            AddTileBtn.CornerRadius = new CornerRadius(btnR);
+            CustomizeToolbarBtn.CornerRadius = new CornerRadius(btnR);
+            AddTilePanel.CornerRadius = new CornerRadius(cardR);
+
+            if (!string.IsNullOrWhiteSpace(s.SpeedDialBackgroundHex))
+            {
+                SpeedDialRootControl.Background = new SolidColorBrush(
+                    ThemeService.ParseHex(s.SpeedDialBackgroundHex, Color.FromArgb(255, 28, 28, 32)));
+            }
+            else if (Application.Current.Resources.TryGetValue("AuraBackgroundBrush", out var bgRes) && bgRes is Brush bgBrush)
+            {
+                SpeedDialRootControl.Background = bgBrush;
+            }
 
             TitleText.Text = loc.T("SpeedDialTitle");
             AddTileBtnText.Text = loc.T("AddTile");
-            CustomizeBtnText.Text = loc.T("CustomizeToolbar");
+            CustomizeBtnText.Text = loc.T("Settings_SpeedDial");
             SearchBox.PlaceholderText = loc.T("SearchPlaceholder");
             EngineBadgeText.Text = App.State.GetDefaultSearchEngine().Name;
             NewTileTitleBox.Header = loc.T("TitleLabel");
@@ -55,7 +72,10 @@ namespace WebView2_WinUI3_Sample.Views
 
             var activeWsId = App.State.Session.ActiveWorkspaceId;
             var activeWs = App.State.Session.Workspaces.FirstOrDefault(w => w.Id == activeWsId);
+            WorkspaceSubtitleText.Visibility = s.SpeedDialShowWorkspaceLabel ? Visibility.Visible : Visibility.Collapsed;
             WorkspaceSubtitleText.Text = activeWs != null ? $"{loc.T("WorkspaceSingular")}: {activeWs.Name}" : string.Empty;
+
+            ApplyTileSizeToGrid();
 
             var tiles = App.State.SpeedDialTiles
                 .Where(t => string.IsNullOrEmpty(t.WorkspaceId) || t.WorkspaceId == activeWsId)
@@ -64,6 +84,9 @@ namespace WebView2_WinUI3_Sample.Views
             {
                 tiles = App.State.SpeedDialTiles.ToList();
             }
+
+            var urlVis = s.SpeedDialShowUrls ? Visibility.Visible : Visibility.Collapsed;
+            var tileRadius = new CornerRadius(cardR);
 
             TilesGrid.ItemsSource = tiles.Select(t =>
             {
@@ -79,9 +102,38 @@ namespace WebView2_WinUI3_Sample.Views
                     Url = t.Url,
                     HostDisplay = host,
                     Initial = initial,
-                    BadgeBrush = new SolidColorBrush(ThemeService.ParseHex(t.AccentHex, Color.FromArgb(255, 26, 115, 232)))
+                    BadgeBrush = new SolidColorBrush(ThemeService.ParseHex(t.AccentHex, Color.FromArgb(255, 26, 115, 232))),
+                    UrlVisibility = urlVis,
+                    CardCornerRadius = tileRadius
                 };
             }).ToList();
+        }
+
+        private void TilesGrid_Loaded(object sender, RoutedEventArgs e)
+        {
+            ApplyTileSizeToGrid();
+        }
+
+        private void ApplyTileSizeToGrid()
+        {
+            if (TilesGrid.ItemsPanelRoot is VariableSizedWrapGrid vGrid)
+            {
+                switch (App.State.Settings.SpeedDialTileSize)
+                {
+                    case "Small":
+                        vGrid.ItemWidth = 148;
+                        vGrid.ItemHeight = 96;
+                        break;
+                    case "Large":
+                        vGrid.ItemWidth = 224;
+                        vGrid.ItemHeight = 144;
+                        break;
+                    default:
+                        vGrid.ItemWidth = 184;
+                        vGrid.ItemHeight = 120;
+                        break;
+                }
+            }
         }
 
         private void SearchBox_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -143,7 +195,7 @@ namespace WebView2_WinUI3_Sample.Views
 
         private void CustomizeToolbarBtn_Click(object sender, RoutedEventArgs e)
         {
-            NavigateRequested?.Invoke("aura://settings#toolbar");
+            NavigateRequested?.Invoke("aura://settings#speeddial");
         }
     }
 }

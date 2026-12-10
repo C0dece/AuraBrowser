@@ -103,11 +103,18 @@ namespace WebView2_WinUI3_Sample.Services
 
         protected override void OnDefaultSystemBackdropConfigurationChanged(ICompositionSupportsSystemBackdrop target, XamlRoot xamlRoot)
         {
-            base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
-            if (_controller != null && _config != null)
+            if (target == null || xamlRoot == null) return;
+            try
             {
-                _config = GetDefaultSystemBackdropConfiguration(target, xamlRoot);
-                _controller.SetSystemBackdropConfiguration(_config);
+                base.OnDefaultSystemBackdropConfigurationChanged(target, xamlRoot);
+                if (_controller != null)
+                {
+                    _config = GetDefaultSystemBackdropConfiguration(target, xamlRoot);
+                    _controller.SetSystemBackdropConfiguration(_config);
+                }
+            }
+            catch
+            {
             }
         }
 
@@ -161,9 +168,9 @@ namespace WebView2_WinUI3_Sample.Services
             },
             new ThemePresetInfo
             {
-                Id = "vivaldi_glass", NameRu = "Стекло StartAllBack", NameEn = "StartAllBack Glass",
+                Id = "aura_glass", NameRu = "Прозрачное стекло", NameEn = "Clear Glass",
                 Mode = ThemeModeOption.Dark, Material = WindowMaterialOption.AcrylicClear,
-                AccentHex = "#0078D4", PanelOpacityPercent = 56, BlurTintPercent = 28, CornerRadius = 10,
+                AccentHex = "#0078D4", PanelOpacityPercent = 42, BlurTintPercent = 24, CornerRadius = 10,
                 AdaptToWindows = true, AccentHeader = true
             },
             new ThemePresetInfo
@@ -522,6 +529,8 @@ namespace WebView2_WinUI3_Sample.Services
             SetBrush(res, "AuraIconTileBrush", Color.FromArgb(iconTileAlpha, iconTileBase.R, iconTileBase.G, iconTileBase.B));
             SetBrush(res, "AuraSurfaceLowestBrush", p.SurfaceContainerLowest);
             SetBrush(res, "AuraSurfaceLowBrush", Color.FromArgb(drawerAlpha, p.SurfaceContainerLow.R, p.SurfaceContainerLow.G, p.SurfaceContainerLow.B));
+            byte flyoutAlpha = isSolid ? (byte)255 : (byte)Math.Clamp(Math.Round(255 * (0.72 + opacityFactor * 0.25)), 185, 250);
+            SetBrush(res, "AuraFlyoutBgBrush", Color.FromArgb(flyoutAlpha, p.SurfaceContainerLow.R, p.SurfaceContainerLow.G, p.SurfaceContainerLow.B));
             SetBrush(res, "AuraSurfaceBrush", p.SurfaceContainer);
             SetBrush(res, "AuraSurfaceHighBrush", p.SurfaceContainerHigh);
             SetBrush(res, "AuraSurfaceHighestBrush", p.SurfaceContainerHighest);
@@ -535,7 +544,7 @@ namespace WebView2_WinUI3_Sample.Services
             SetBrush(res, "AuraSuccessBrush", p.Success);
             SetBrush(res, "AuraWarningBrush", p.Warning);
 
-            res["AuraCardCornerRadius"] = new CornerRadius(settings.RoundPopupsAndCards ? Math.Clamp(settings.CornerRadius, 0, 24) : 0);
+            res["AuraCardCornerRadius"] = new CornerRadius(settings.RoundPopupsAndCards ? Math.Clamp(settings.CardsCornerRadius, 0, 24) : 0);
         }
 
         private static void SetBrush(ResourceDictionary res, string key, Color color)

@@ -87,7 +87,7 @@ namespace WebView2_WinUI3_Sample.Services
 
         public static SessionState CreateDefaultSession()
         {
-            var mainWs = new WorkspaceModel { Id = "main", Name = "Main", AccentHex = "#1A73E8", IconGlyph = "\uE80F" };
+            var mainWs = new WorkspaceModel { Id = "main", Name = "Main", AccentHex = "#1A73E8", IconGlyph = "\uE80F", IsDefault = true };
             var workWs = new WorkspaceModel { Id = "work", Name = "Work", AccentHex = "#007B83", IconGlyph = "\uE821" };
             var devWs = new WorkspaceModel { Id = "dev", Name = "Dev", AccentHex = "#8430CE", IconGlyph = "\uE943" };
 

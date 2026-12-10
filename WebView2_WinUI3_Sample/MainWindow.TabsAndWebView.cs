@@ -2,10 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -53,10 +56,11 @@ namespace WebView2_WinUI3_Sample
             return GetWorkspaceTabs(App.State.Session.ActiveWorkspaceId).FirstOrDefault();
         }
 
-        private BrowserTabModel CreateTabModel(string workspaceId, string url = "aura://speeddial") => new()
+        private BrowserTabModel CreateTabModel(string workspaceId, string url = "aura://speeddial", int paneGroup = 0) => new()
         {
             Id = Guid.NewGuid().ToString("N"),
             WorkspaceId = workspaceId,
+            PaneGroup = paneGroup,
             Title = url.StartsWith("aura://", StringComparison.OrdinalIgnoreCase) ? ResolveInternalTitle(url) : url,
             Url = url
         };
@@ -80,22 +84,42 @@ namespace WebView2_WinUI3_Sample
             // Auto-create Speed Dial tabs when entering Split/Grid2x2 with fewer tabs so each pane has a unique WebView/View
             while (wsTabs.Count < paneCount)
             {
-                var extra = CreateTabModel(workspaceId, "aura://speeddial");
+                var extra = CreateTabModel(workspaceId, "aura://speeddial", wsTabs.Count);
                 App.State.Session.Tabs.Add(extra);
                 wsTabs.Add(extra);
+            }
+
+            if (paneCount <= 1)
+            {
+                foreach (var t in wsTabs) t.PaneGroup = 0;
+            }
+            else
+            {
+                foreach (var t in wsTabs)
+                {
+                    if (t.PaneGroup < 0 || t.PaneGroup >= paneCount)
+                    {
+                        t.PaneGroup = 0;
+                    }
+                }
             }
 
             var used = new HashSet<string>();
             for (int i = 0; i < paneCount; i++)
             {
                 var cur = _paneTabIds[i];
-                var valid = wsTabs.FirstOrDefault(t => t.Id == cur);
-                if (valid != null && used.Add(valid.Id))
+                var valid = wsTabs.FirstOrDefault(t => t.Id == cur && !used.Contains(t.Id));
+                if (valid != null)
                 {
+                    valid.PaneGroup = i;
+                    used.Add(valid.Id);
                     continue;
                 }
 
-                var fallback = wsTabs.FirstOrDefault(t => !used.Contains(t.Id)) ?? wsTabs[0];
+                var fallback = wsTabs.FirstOrDefault(t => t.PaneGroup == i && !used.Contains(t.Id))
+                               ?? wsTabs.FirstOrDefault(t => !used.Contains(t.Id))
+                               ?? wsTabs[0];
+                fallback.PaneGroup = i;
                 _paneTabIds[i] = fallback.Id;
                 used.Add(fallback.Id);
             }
@@ -131,10 +155,11 @@ namespace WebView2_WinUI3_Sample
             RebuildTilingContent();
         }
 
-        public void OpenNewTab(string url = "aura://speeddial", bool activate = true)
+        public void OpenNewTab(string url = "aura://speeddial", bool activate = true, int? targetPaneIndex = null)
         {
             var wsId = App.State.Session.ActiveWorkspaceId;
-            var tab = CreateTabModel(wsId, url);
+            int paneIdx = targetPaneIndex ?? _activePaneIndex;
+            var tab = CreateTabModel(wsId, url, Math.Clamp(paneIdx, 0, Math.Max(0, GetRequiredPaneCount() - 1)));
 
             if (App.State.Settings.OpenNewTabNextToActive)
             {
@@ -150,6 +175,10 @@ namespace WebView2_WinUI3_Sample
 
             if (activate)
             {
+                if (targetPaneIndex.HasValue && targetPaneIndex.Value < GetRequiredPaneCount())
+                {
+                    _activePaneIndex = targetPaneIndex.Value;
+                }
                 ActivateTab(tab.Id);
             }
             else
@@ -158,6 +187,62 @@ namespace WebView2_WinUI3_Sample
                 RenderTabs();
                 RenderWorkspaceButton();
             }
+        }
+
+        private void DetachTabFromSplit(string? tabId, string url)
+        {
+            var wsId = App.State.Session.ActiveWorkspaceId;
+            BrowserTabModel? targetTab = !string.IsNullOrWhiteSpace(tabId)
+                ? App.State.Session.Tabs.FirstOrDefault(t => !t.IsClosed && t.Id == tabId)
+                : null;
+            if (targetTab == null && !string.IsNullOrWhiteSpace(url))
+            {
+                targetTab = CreateTabModel(wsId, url, 0);
+                App.State.Session.Tabs.Add(targetTab);
+            }
+            if (targetTab == null) return;
+
+            App.State.Session.SplitMode = LayoutSplitMode.Single;
+            foreach (var t in GetWorkspaceTabs(wsId)) t.PaneGroup = 0;
+            _paneTabIds[0] = targetTab.Id;
+            _paneTabIds[1] = string.Empty;
+            _paneTabIds[2] = string.Empty;
+            _paneTabIds[3] = string.Empty;
+            _activePaneIndex = 0;
+            App.State.Session.ActiveTabPerWorkspace[wsId] = targetTab.Id;
+            App.State.SaveSession();
+
+            UpdateLayoutModeButtons();
+            RenderWorkspaceButton();
+            RenderTabs();
+            RebuildTilingContent();
+            UpdateToolbarForActiveTab();
+        }
+
+        private void MoveTabToPane(string tabId, int targetPaneIdx)
+        {
+            var tab = App.State.Session.Tabs.FirstOrDefault(t => !t.IsClosed && t.Id == tabId);
+            if (tab == null) return;
+            var wsId = App.State.Session.ActiveWorkspaceId;
+            if (App.State.Session.SplitMode == LayoutSplitMode.Single)
+            {
+                OpenExistingTabInSplitPane(tabId, targetPaneIdx);
+                return;
+            }
+
+            int paneCount = GetRequiredPaneCount();
+            targetPaneIdx = Math.Clamp(targetPaneIdx, 0, paneCount - 1);
+            tab.WorkspaceId = wsId;
+            tab.PaneGroup = targetPaneIdx;
+            _paneTabIds[targetPaneIdx] = tab.Id;
+            _activePaneIndex = targetPaneIdx;
+
+            EnsureUniquePaneTabs(wsId, paneCount);
+            App.State.Session.ActiveTabPerWorkspace[wsId] = tab.Id;
+            App.State.SaveSession();
+            RenderTabs();
+            RebuildTilingContent();
+            UpdateToolbarForActiveTab();
         }
 
         public void OpenExistingTabInSplitPane(string tabId, int targetPaneIndex)
@@ -420,25 +505,47 @@ namespace WebView2_WinUI3_Sample
 
             var settings = App.State.Settings;
             bool vertical = settings.TabBarPosition == TabBarPositionOption.Left;
-            int r = Math.Clamp(settings.CornerRadius, 0, 20);
-            var tabCorner = new CornerRadius(settings.RoundTabs && r > 0 ? Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.7))) : 0);
-            double tabHeight = settings.CompactTabs ? 24 : 28;
+            var tabCorner = new CornerRadius(settings.RoundTabs ? Math.Clamp(settings.TabsCornerRadius, 0, 18) : 0);
+            var btnCorner = new CornerRadius(settings.RoundButtons ? Math.Clamp(settings.ButtonsCornerRadius, 0, 18) : 0);
+            double tabHeight = settings.CompactTabs ? 26 : 30;
 
-            foreach (var tab in wsTabs)
+            var orderedTabs = paneCount > 1
+                ? wsTabs.OrderBy(t => Math.Clamp(t.PaneGroup, 0, paneCount - 1)).ToList()
+                : wsTabs;
+
+            int lastGroup = -1;
+            foreach (var tab in orderedTabs)
             {
+                if (paneCount > 1 && lastGroup != -1 && tab.PaneGroup != lastGroup)
+                {
+                    targetPanel.Children.Add(new Border
+                    {
+                        Width = vertical ? double.NaN : 2,
+                        Height = vertical ? 2 : 18,
+                        HorizontalAlignment = vertical ? HorizontalAlignment.Stretch : HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = vertical ? new Thickness(4, 3, 4, 3) : new Thickness(4, 0, 4, 0),
+                        CornerRadius = new CornerRadius(1),
+                        Background = (Brush)res["AuraPrimaryBrush"],
+                        Opacity = 0.65
+                    });
+                }
+                lastGroup = tab.PaneGroup;
+
                 bool isActive = tab.Id == activeId;
                 bool isInOtherSplitPane = !isActive && paneCount > 1 && visiblePaneIds.Contains(tab.Id);
                 var tabMenu = BuildTabContextMenu(tab);
 
                 var card = new Border
                 {
+                    Tag = tab.Id,
                     Background = isActive ? activeBg : inactiveBg,
                     BorderBrush = isActive ? activeBorder : (isInOtherSplitPane ? splitBorder : transparentBorder),
-                    BorderThickness = new Thickness(isActive || isInOtherSplitPane ? 1 : 0),
+                    BorderThickness = new Thickness(isActive || isInOtherSplitPane ? 1.5 : 1),
                     CornerRadius = tabCorner,
                     Height = tabHeight,
-                    Margin = new Thickness(0, 1, 0, 1),
-                    Padding = new Thickness(9, 0, 6, 0),
+                    Margin = new Thickness(0, 2, 0, 2),
+                    Padding = new Thickness(10, 0, 6, 0),
                     MinWidth = vertical ? 186 : (tab.IsPinned ? 80 : 132),
                     MaxWidth = vertical ? 194 : 210,
                     Opacity = tab.IsHibernated ? 0.55 : 1.0,
@@ -473,9 +580,14 @@ namespace WebView2_WinUI3_Sample
 
                 card.DragOver += (_, args) =>
                 {
-                    if ((!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != tab.Id) || !string.IsNullOrEmpty(_draggingUrl))
+                    if (!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != tab.Id)
                     {
                         args.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
+                        ReorderTabLive(_draggingTabId, tab.Id, targetPanel);
+                    }
+                    else if (!string.IsNullOrEmpty(_draggingUrl))
+                    {
+                        args.AcceptedOperation = DataPackageOperation.Link;
                     }
                 };
 
@@ -491,6 +603,11 @@ namespace WebView2_WinUI3_Sample
                     {
                         OpenNewTab(_draggingUrl);
                     }
+                    else
+                    {
+                        App.State.SaveSession();
+                        RenderTabs();
+                    }
                     _draggingTabId = null;
                     _draggingUrl = null;
                 };
@@ -500,6 +617,8 @@ namespace WebView2_WinUI3_Sample
                     _draggingTabId = null;
                     _draggingUrl = null;
                     ShowDragDropOverlay(false);
+                    App.State.SaveSession();
+                    RenderTabs();
                 };
 
                 card.PointerPressed += (_, args) =>
@@ -557,7 +676,7 @@ namespace WebView2_WinUI3_Sample
                     Tag = tab.Id,
                     Width = 18,
                     Height = 18,
-                    CornerRadius = new CornerRadius(settings.RoundButtons && r > 0 ? 9 : 0),
+                    CornerRadius = btnCorner,
                     Foreground = fgMuted,
                     VerticalAlignment = VerticalAlignment.Center,
                     Visibility = showClose ? Visibility.Visible : Visibility.Collapsed
@@ -580,6 +699,35 @@ namespace WebView2_WinUI3_Sample
             DispatcherQueue.TryEnqueue(UpdateTitleBarPassthroughRegions);
         }
 
+        private void ReorderTabLive(string sourceTabId, string targetTabId, StackPanel panel)
+        {
+            var tabs = App.State.Session.Tabs;
+            var srcIdx = tabs.FindIndex(t => t.Id == sourceTabId);
+            var dstIdx = tabs.FindIndex(t => t.Id == targetTabId);
+            if (srcIdx < 0 || dstIdx < 0 || srcIdx == dstIdx) return;
+
+            var srcTab = tabs[srcIdx];
+            var dstTab = tabs[dstIdx];
+            srcTab.PaneGroup = dstTab.PaneGroup;
+
+            tabs.RemoveAt(srcIdx);
+            tabs.Insert(dstIdx, srcTab);
+
+            int uiSrc = -1, uiDst = -1;
+            for (int i = 0; i < panel.Children.Count; i++)
+            {
+                if (panel.Children[i] is FrameworkElement fe)
+                {
+                    if (Equals(fe.Tag, sourceTabId)) uiSrc = i;
+                    else if (Equals(fe.Tag, targetTabId)) uiDst = i;
+                }
+            }
+            if (uiSrc >= 0 && uiDst >= 0 && uiSrc != uiDst)
+            {
+                panel.Children.Move((uint)uiSrc, (uint)uiDst);
+            }
+        }
+
         private void ReorderTab(string sourceTabId, string targetTabId)
         {
             var tabs = App.State.Session.Tabs;
@@ -588,6 +736,7 @@ namespace WebView2_WinUI3_Sample
             if (srcIdx < 0 || dstIdx < 0 || srcIdx == dstIdx) return;
 
             var item = tabs[srcIdx];
+            item.PaneGroup = tabs[dstIdx].PaneGroup;
             tabs.RemoveAt(srcIdx);
             tabs.Insert(dstIdx, item);
             App.State.SaveSession();
@@ -686,7 +835,7 @@ namespace WebView2_WinUI3_Sample
             };
             reopenItem.Click += (_, _) => ReopenClosedTab();
 
-            var closeRightItem = new MenuFlyoutItem { Text = loc.T("CloseTabsToRight") };
+            var closeRightItem = new MenuFlyoutItem { Text = loc.T("CloseTabsToRight"), Icon = new FontIcon { Glyph = "\uE8C9" } };
             closeRightItem.Click += (_, _) =>
             {
                 var wsTabs = GetWorkspaceTabs(tab.WorkspaceId);
@@ -700,7 +849,7 @@ namespace WebView2_WinUI3_Sample
                 }
             };
 
-            var closeOthersItem = new MenuFlyoutItem { Text = loc.T("CloseOtherTabs") };
+            var closeOthersItem = new MenuFlyoutItem { Text = loc.T("CloseOtherTabs"), Icon = new FontIcon { Glyph = "\uE894" } };
             closeOthersItem.Click += (_, _) =>
             {
                 var others = GetWorkspaceTabs(tab.WorkspaceId).Where(t => t.Id != tab.Id && !t.IsPinned).Select(t => t.Id).ToList();
@@ -713,6 +862,16 @@ namespace WebView2_WinUI3_Sample
             menu.Items.Add(reloadItem);
             menu.Items.Add(dupItem);
             menu.Items.Add(splitItem);
+            if (App.State.Session.SplitMode != LayoutSplitMode.Single)
+            {
+                var movePaneItem = new MenuFlyoutItem { Text = loc.T("MoveToOtherPane"), Icon = new FontIcon { Glyph = "\uE8AB" } };
+                movePaneItem.Click += (_, _) => MoveTabToPane(tab.Id, tab.PaneGroup == 0 ? 1 : 0);
+                menu.Items.Add(movePaneItem);
+
+                var detachItem = new MenuFlyoutItem { Text = loc.T("DetachFromSplit"), Icon = new FontIcon { Glyph = "\uE8A7" } };
+                detachItem.Click += (_, _) => DetachTabFromSplit(tab.Id, tab.Url);
+                menu.Items.Add(detachItem);
+            }
             menu.Items.Add(pinItem);
             menu.Items.Add(muteItem);
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -799,15 +958,20 @@ namespace WebView2_WinUI3_Sample
             var primaryBrush = (Brush)res["AuraPrimaryBrush"];
             var borderMuted = (Brush)res["AuraOutlineVariantBrush"];
             var headerBg = (Brush)res["AuraSurfaceLowBrush"];
+            var activeTabBg = (Brush)res["AuraSurfaceHighestBrush"];
+            var inactiveTabBg = (Brush)res["AuraTabInactiveBrush"];
             var fgBrush = (Brush)res["AuraOnSurfaceBrush"];
-            int r = Math.Clamp(App.State.Settings.CornerRadius, 0, 20);
-            var tileRadius = new CornerRadius(paneCount > 1 ? Math.Min(12, r) : 0);
+            var fgMuted = (Brush)res["AuraOnSurfaceVariantBrush"];
+            var tileRadius = GetViewportCornerRadius(paneCount > 1);
+            var settings = App.State.Settings;
+            var smallTabCorner = new CornerRadius(settings.RoundTabs ? Math.Clamp(settings.TabsCornerRadius, 0, 12) : 0);
 
             for (int i = 0; i < paneCount; i++)
             {
                 int paneIdx = i;
                 var tabId = _paneTabIds[paneIdx];
                 var tab = App.State.Session.Tabs.FirstOrDefault(t => !t.IsClosed && t.Id == tabId) ?? GetWorkspaceTabs(wsId).First();
+                tab.PaneGroup = paneIdx;
                 _paneTabIds[paneIdx] = tab.Id;
 
                 var tabContent = GetOrCreateTabContent(tab);
@@ -824,26 +988,182 @@ namespace WebView2_WinUI3_Sample
                 if (paneCount > 1)
                 {
                     var paneGrid = new Grid();
-                    paneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24, GridUnitType.Pixel) });
+                    paneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30, GridUnitType.Pixel) });
                     paneGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
                     var paneHeader = new Grid
                     {
                         Background = headerBg,
-                        Padding = new Thickness(8, 0, 4, 0),
-                        ColumnSpacing = 6
+                        Padding = new Thickness(6, 0, 4, 0),
+                        ColumnSpacing = 4,
+                        AllowDrop = true
                     };
                     paneHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                     paneHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                    paneHeader.Children.Add(new TextBlock
+                    paneHeader.DragOver += (_, args) =>
                     {
-                        Text = string.IsNullOrWhiteSpace(tab.Title) ? tab.Url : tab.Title,
-                        FontSize = 11,
-                        Foreground = fgBrush,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    });
+                        if (!string.IsNullOrEmpty(_draggingTabId) || !string.IsNullOrEmpty(_draggingUrl))
+                        {
+                            args.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
+                        }
+                    };
+                    paneHeader.Drop += (_, args) =>
+                    {
+                        args.Handled = true;
+                        ShowDragDropOverlay(false);
+                        if (!string.IsNullOrEmpty(_draggingTabId))
+                        {
+                            MoveTabToPane(_draggingTabId, paneIdx);
+                        }
+                        else if (!string.IsNullOrEmpty(_draggingUrl))
+                        {
+                            OpenUrlInSplitPane(_draggingUrl, paneIdx);
+                        }
+                        _draggingTabId = null;
+                        _draggingUrl = null;
+                    };
+
+                    var paneTabsStrip = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 3,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    paneTabsStrip.ChildrenTransitions.Add(new Microsoft.UI.Xaml.Media.Animation.RepositionThemeTransition());
+
+                    var paneTabs = GetWorkspaceTabs(wsId)
+                        .Where(t => t.PaneGroup == paneIdx || t.Id == tab.Id)
+                        .Distinct()
+                        .ToList();
+
+                    foreach (var pTab in paneTabs)
+                    {
+                        bool pActive = pTab.Id == tab.Id;
+                        var pMenu = BuildTabContextMenu(pTab);
+                        var pPill = new Border
+                        {
+                            Tag = pTab.Id,
+                            Background = pActive ? activeTabBg : inactiveTabBg,
+                            BorderBrush = pActive ? primaryBrush : new SolidColorBrush(Colors.Transparent),
+                            BorderThickness = new Thickness(pActive ? 1 : 0),
+                            CornerRadius = smallTabCorner,
+                            Height = 23,
+                            Padding = new Thickness(8, 0, 5, 0),
+                            MaxWidth = 156,
+                            CanDrag = true,
+                            AllowDrop = true,
+                            ContextFlyout = pMenu
+                        };
+
+                        pPill.Tapped += (_, args) =>
+                        {
+                            args.Handled = true;
+                            _activePaneIndex = paneIdx;
+                            _paneTabIds[paneIdx] = pTab.Id;
+                            App.State.Session.ActiveTabPerWorkspace[wsId] = pTab.Id;
+                            App.State.SaveSession();
+                            RenderTabs();
+                            RebuildTilingContent();
+                            UpdateToolbarForActiveTab();
+                        };
+                        pPill.RightTapped += (_, args) =>
+                        {
+                            args.Handled = true;
+                            pMenu.ShowAt(pPill, args.GetPosition(pPill));
+                        };
+                        pPill.DragStarting += (_, args) =>
+                        {
+                            _draggingTabId = pTab.Id;
+                            _draggingUrl = pTab.Url;
+                            args.Data.RequestedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
+                            args.Data.Properties["AuraUrl"] = pTab.Url;
+                            args.Data.Properties["AuraTabId"] = pTab.Id;
+                            DispatcherQueue.TryEnqueue(() => ShowDragDropOverlay(true));
+                        };
+                        pPill.DropCompleted += (_, _) =>
+                        {
+                            _draggingTabId = null;
+                            _draggingUrl = null;
+                            ShowDragDropOverlay(false);
+                        };
+                        pPill.DragOver += (_, args) =>
+                        {
+                            if (!string.IsNullOrEmpty(_draggingTabId) || !string.IsNullOrEmpty(_draggingUrl))
+                            {
+                                args.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
+                            }
+                        };
+                        pPill.Drop += (_, args) =>
+                        {
+                            args.Handled = true;
+                            ShowDragDropOverlay(false);
+                            if (!string.IsNullOrEmpty(_draggingTabId))
+                            {
+                                MoveTabToPane(_draggingTabId, paneIdx);
+                                if (_draggingTabId != pTab.Id) ReorderTab(_draggingTabId, pTab.Id);
+                            }
+                            else if (!string.IsNullOrEmpty(_draggingUrl))
+                            {
+                                OpenUrlInSplitPane(_draggingUrl, paneIdx);
+                            }
+                            _draggingTabId = null;
+                            _draggingUrl = null;
+                        };
+
+                        var pillRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+                        pillRow.Children.Add(new TextBlock
+                        {
+                            Text = string.IsNullOrWhiteSpace(pTab.Title) ? pTab.Url : pTab.Title,
+                            FontSize = 11,
+                            Foreground = pActive ? fgBrush : fgMuted,
+                            TextTrimming = TextTrimming.CharacterEllipsis,
+                            MaxWidth = 110,
+                            VerticalAlignment = VerticalAlignment.Center
+                        });
+                        if (GetWorkspaceTabs(wsId).Count > 1)
+                        {
+                            var pClose = new Button
+                            {
+                                Content = new FontIcon { Glyph = "\uE711", FontSize = 8 },
+                                Style = (Style)res["AuraIconBtnStyle"],
+                                Width = 16,
+                                Height = 16,
+                                CornerRadius = new CornerRadius(4),
+                                Foreground = fgMuted
+                            };
+                            pClose.Tapped += (_, a) => a.Handled = true;
+                            pClose.Click += (_, _) => CloseTab(pTab.Id);
+                            pillRow.Children.Add(pClose);
+                        }
+                        pPill.Child = pillRow;
+                        paneTabsStrip.Children.Add(pPill);
+                    }
+
+                    var addInPaneBtn = new Button
+                    {
+                        Content = new FontIcon { Glyph = "\uE710", FontSize = 10 },
+                        Style = (Style)res["AuraIconBtnStyle"],
+                        Width = 22,
+                        Height = 22,
+                        CornerRadius = new CornerRadius(6),
+                        Foreground = fgMuted,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    SetBtnTooltip(addInPaneBtn, App.State.Loc.T("NewTab"));
+                    addInPaneBtn.Click += (_, _) => OpenNewTab("aura://speeddial", activate: true, targetPaneIndex: paneIdx);
+                    paneTabsStrip.Children.Add(addInPaneBtn);
+
+                    var paneScroller = new ScrollViewer
+                    {
+                        HorizontalScrollMode = ScrollMode.Enabled,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                        Content = paneTabsStrip,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    Grid.SetColumn(paneScroller, 0);
+                    paneHeader.Children.Add(paneScroller);
 
                     var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
                     if (paneCount == 2)
@@ -851,13 +1171,17 @@ namespace WebView2_WinUI3_Sample
                         var swapBtn = new Button
                         {
                             Content = new FontIcon { Glyph = "\uE8AB", FontSize = 10 },
-                            Width = 20, Height = 20, Padding = new Thickness(0),
-                            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0)
+                            Style = (Style)res["AuraIconBtnStyle"],
+                            Width = 22, Height = 22, CornerRadius = new CornerRadius(5)
                         };
                         SetBtnTooltip(swapBtn, App.State.Loc.T("SwapSplitPanes"));
                         swapBtn.Click += (_, _) =>
                         {
                             (_paneTabIds[0], _paneTabIds[1]) = (_paneTabIds[1], _paneTabIds[0]);
+                            foreach (var wt in GetWorkspaceTabs(wsId))
+                            {
+                                wt.PaneGroup = wt.PaneGroup == 0 ? 1 : 0;
+                            }
                             _activePaneIndex = _activePaneIndex == 0 ? 1 : 0;
                             RebuildTilingContent();
                             RenderTabs();
@@ -866,11 +1190,21 @@ namespace WebView2_WinUI3_Sample
                         actions.Children.Add(swapBtn);
                     }
 
+                    var detachPaneBtn = new Button
+                    {
+                        Content = new FontIcon { Glyph = "\uE8A7", FontSize = 10 },
+                        Style = (Style)res["AuraIconBtnStyle"],
+                        Width = 22, Height = 22, CornerRadius = new CornerRadius(5)
+                    };
+                    SetBtnTooltip(detachPaneBtn, App.State.Loc.T("DetachFromSplit"));
+                    detachPaneBtn.Click += (_, _) => DetachTabFromSplit(tab.Id, tab.Url);
+                    actions.Children.Add(detachPaneBtn);
+
                     var closePaneBtn = new Button
                     {
                         Content = new FontIcon { Glyph = "\uE711", FontSize = 9 },
-                        Width = 20, Height = 20, Padding = new Thickness(0),
-                        Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0)
+                        Style = (Style)res["AuraIconBtnStyle"],
+                        Width = 22, Height = 22, CornerRadius = new CornerRadius(5)
                     };
                     SetBtnTooltip(closePaneBtn, App.State.Loc.T("CloseSplitPane"));
                     closePaneBtn.Click += (_, _) =>
@@ -880,6 +1214,7 @@ namespace WebView2_WinUI3_Sample
                         if (mode == LayoutSplitMode.Split)
                         {
                             App.State.Session.SplitMode = LayoutSplitMode.Single;
+                            foreach (var wt in GetWorkspaceTabs(wsId)) wt.PaneGroup = 0;
                             _paneTabIds[0] = keepId;
                             _activePaneIndex = 0;
                         }
@@ -972,6 +1307,19 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
+        private static CornerRadius GetViewportCornerRadius(bool isSplit)
+        {
+            var s = App.State.Settings;
+            if (!s.ApplyCornerRadiusToViewport) return new CornerRadius(0);
+            int vpR = Math.Clamp(s.ViewportCornerRadius, 0, 24);
+            if (isSplit) vpR = Math.Min(16, vpR);
+            return new CornerRadius(
+                s.ViewportRoundTopLeft ? vpR : 0,
+                s.ViewportRoundTopRight ? vpR : 0,
+                s.ViewportRoundBottomRight ? vpR : 0,
+                s.ViewportRoundBottomLeft ? vpR : 0);
+        }
+
         private void UpdatePaneHighlightBorders()
         {
             if (_activePaneBorders.Count == 0) return;
@@ -979,8 +1327,7 @@ namespace WebView2_WinUI3_Sample
             var primaryBrush = (Brush)res["AuraPrimaryBrush"];
             var borderMuted = (Brush)res["AuraOutlineVariantBrush"];
             int paneCount = _activePaneBorders.Count;
-            int r = Math.Clamp(App.State.Settings.CornerRadius, 0, 20);
-            var tileRadius = new CornerRadius(paneCount > 1 ? Math.Min(12, r) : 0);
+            var tileRadius = GetViewportCornerRadius(paneCount > 1);
 
             foreach (var b in _activePaneBorders)
             {
@@ -1036,6 +1383,10 @@ namespace WebView2_WinUI3_Sample
                 else if (tab.Url.Contains("#updates", StringComparison.OrdinalIgnoreCase))
                 {
                     sv.SelectCategory(6);
+                }
+                else if (tab.Url.Contains("#speeddial", StringComparison.OrdinalIgnoreCase))
+                {
+                    sv.SelectCategory(7);
                 }
                 sv.Refresh();
                 return DetachFromParent(sv);
@@ -1141,6 +1492,61 @@ namespace WebView2_WinUI3_Sample
                 core.Settings.AreDefaultContextMenusEnabled = true;
                 core.Settings.AreDevToolsEnabled = true;
 
+                // Soft Smooth Scrolling script injected on document load
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(@"
+                    (() => {
+                        if (window.__auraSmoothInit) return;
+                        window.__auraSmoothInit = true;
+                        const style = document.createElement('style');
+                        style.textContent = 'html { scroll-behavior: smooth !important; }';
+                        (document.head || document.documentElement).appendChild(style);
+                        let targetY = window.scrollY;
+                        let animating = false;
+                        function step() {
+                            const diff = targetY - window.scrollY;
+                            if (Math.abs(diff) < 0.8) { animating = false; return; }
+                            window.scrollBy(0, diff * 0.24);
+                            requestAnimationFrame(step);
+                        }
+                        window.addEventListener('wheel', (e) => {
+                            if (e.ctrlKey || e.shiftKey || e.defaultPrevented || Math.abs(e.deltaY) === 0) return;
+                            let el = e.target;
+                            while (el && el !== document.documentElement && el !== document.body) {
+                                const cs = getComputedStyle(el);
+                                if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 2) return;
+                                el = el.parentElement;
+                            }
+                            if (!window.__auraSmoothEnabled) return;
+                            e.preventDefault();
+                            if (!animating) targetY = window.scrollY;
+                            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+                            targetY = Math.max(0, Math.min(maxScroll, targetY + e.deltaY * 0.92));
+                            if (!animating) { animating = true; requestAnimationFrame(step); }
+                        }, { passive: false });
+                    })();
+                ");
+
+                core.ContextMenuRequested += (_, args) =>
+                {
+                    if (tab.IsClosed || _isWindowClosing) return;
+                    var tgt = args.ContextMenuTarget;
+                    bool hasSelection = tgt.HasSelection;
+                    string selText = tgt.SelectionText ?? string.Empty;
+                    bool hasLink = tgt.HasLinkUri;
+                    string linkUri = tgt.LinkUri ?? string.Empty;
+                    bool hasImg = tgt.Kind == CoreWebView2ContextMenuTargetKind.Image || (tgt.HasSourceUri && !string.IsNullOrEmpty(tgt.SourceUri));
+                    string srcUri = tgt.SourceUri ?? string.Empty;
+                    bool isEditable = tgt.IsEditable;
+                    var locPt = args.Location;
+                    args.Handled = true;
+
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (tab.IsClosed || _isWindowClosing) return;
+                        ShowWebPageContextMenu(wv, core, tab, hasSelection, selText, hasLink, linkUri, hasImg, srcUri, isEditable, locPt);
+                    });
+                };
+
                 core.ProcessFailed += (_, args) =>
                 {
                     if (tab.IsClosed || _isWindowClosing) return;
@@ -1207,6 +1613,7 @@ namespace WebView2_WinUI3_Sample
                     tab.IsSecure = tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
                     ApplyWebViewZoom(core, tab.ZoomFactor);
+                    try { _ = core.ExecuteScriptAsync($"window.__auraSmoothEnabled = {(App.State.Settings.SmoothScrolling ? "true" : "false")};"); } catch { }
                     App.State.RecordHistory(tab.Title, tab.Url);
                     App.State.SaveSession();
 
@@ -1904,13 +2311,207 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
-        private void OpenDevToolsForActiveTab()
+        private async void OpenDevToolsForActiveTab()
         {
+            var tab = GetActiveTab();
+            if (tab == null || !_tabWebViews.TryGetValue(tab.Id, out var wv) || wv.CoreWebView2 == null) return;
+
+            var core = wv.CoreWebView2;
+            if (_remoteDebugPort <= 0)
+            {
+                core.OpenDevToolsWindow();
+                return;
+            }
+
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+                var json = await http.GetStringAsync($"http://127.0.0.1:{_remoteDebugPort}/json");
+                using var doc = JsonDocument.Parse(json);
+                string? inspectorPath = null;
+                foreach (var el in doc.RootElement.EnumerateArray())
+                {
+                    var targetType = el.TryGetProperty("type", out var tp) ? tp.GetString() : null;
+                    if (targetType != "page") continue;
+                    var targetUrl = el.TryGetProperty("url", out var u) ? u.GetString() : null;
+                    var dtUrl = el.TryGetProperty("devtoolsFrontendUrl", out var df) ? df.GetString() : null;
+                    if (!string.IsNullOrEmpty(dtUrl) && string.Equals(targetUrl, core.Source, StringComparison.OrdinalIgnoreCase))
+                    {
+                        inspectorPath = dtUrl;
+                        break;
+                    }
+                    inspectorPath ??= dtUrl;
+                }
+
+                if (string.IsNullOrEmpty(inspectorPath))
+                {
+                    core.OpenDevToolsWindow();
+                    return;
+                }
+
+                var fullUrl = inspectorPath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? inspectorPath
+                    : $"http://127.0.0.1:{_remoteDebugPort}{inspectorPath}";
+
+                DevToolsDockPanel.Width = Math.Clamp(App.State.Settings.DevToolsPaneWidth, 260, 900);
+                DevToolsDockPanel.Visibility = Visibility.Visible;
+
+                if (_webViewEnv != null) await DevToolsWebView.EnsureCoreWebView2Async(_webViewEnv);
+                else await DevToolsWebView.EnsureCoreWebView2Async();
+
+                if (DevToolsWebView.CoreWebView2 != null)
+                {
+                    DevToolsWebView.CoreWebView2.Navigate(fullUrl);
+                }
+            }
+            catch
+            {
+                core.OpenDevToolsWindow();
+            }
+        }
+
+        private void UndockDevToolsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            CloseDevToolsBtn_Click(sender, e);
             var tab = GetActiveTab();
             if (tab != null && _tabWebViews.TryGetValue(tab.Id, out var wv) && wv.CoreWebView2 != null)
             {
                 wv.CoreWebView2.OpenDevToolsWindow();
             }
+        }
+
+        private void CloseDevToolsBtn_Click(object sender, RoutedEventArgs e)
+        {
+            DevToolsDockPanel.Visibility = Visibility.Collapsed;
+            try { DevToolsWebView.CoreWebView2?.Navigate("about:blank"); } catch { }
+        }
+
+        private void DevToolsSplitter_PointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            DevToolsSplitter.Background = (Brush)Application.Current.Resources["AuraOutlineVariantBrush"];
+        }
+
+        private void DevToolsSplitter_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            DevToolsSplitter.Background = new SolidColorBrush(Colors.Transparent);
+        }
+
+        private void DevToolsSplitter_ManipulationDelta(object sender, ManipulationDeltaRoutedEventArgs e)
+        {
+            double nextWidth = Math.Clamp(DevToolsDockPanel.Width - e.Delta.Translation.X, 260, 900);
+            DevToolsDockPanel.Width = nextWidth;
+            App.State.Settings.DevToolsPaneWidth = nextWidth;
+            App.State.SaveSettings();
+        }
+
+        private void ShowWebPageContextMenu(
+            WebView2 wv,
+            CoreWebView2 core,
+            BrowserTabModel tab,
+            bool hasSelection,
+            string selText,
+            bool hasLink,
+            string linkUri,
+            bool hasImg,
+            string srcUri,
+            bool isEditable,
+            Windows.Foundation.Point location)
+        {
+            var loc = App.State.Loc;
+            var menu = new MenuFlyout();
+
+            void AddCtx(string text, string glyph, Action onClick, bool enabled = true)
+            {
+                var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+                item.Click += (_, _) => onClick();
+                menu.Items.Add(item);
+            }
+
+            if (isEditable)
+            {
+                AddCtx(loc.T("CtxCut"), "\uE8C6", () => _ = core.ExecuteScriptAsync("document.execCommand('cut');"));
+                AddCtx(loc.T("CtxCopy"), "\uE8C8", () => _ = core.ExecuteScriptAsync("document.execCommand('copy');"));
+                AddCtx(loc.T("CtxPaste"), "\uE77F", async () =>
+                {
+                    try
+                    {
+                        var content = Clipboard.GetContent();
+                        if (content.Contains(StandardDataFormats.Text))
+                        {
+                            var clip = await content.GetTextAsync();
+                            var escaped = JsonSerializer.Serialize(clip);
+                            await core.ExecuteScriptAsync($"document.execCommand('insertText', false, {escaped});");
+                        }
+                    }
+                    catch { }
+                });
+                AddCtx(loc.T("CtxSelectAll"), "\uE8B3", () => _ = core.ExecuteScriptAsync("document.execCommand('selectAll');"));
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            if (hasLink && !string.IsNullOrWhiteSpace(linkUri))
+            {
+                AddCtx(loc.T("CtxOpenLinkNewTab"), "\uE710", () => OpenNewTab(linkUri));
+                AddCtx(loc.T("CtxOpenLinkSplit"), "\uE8A9", () => OpenUrlInSplitPane(linkUri, _activePaneIndex == 0 ? 1 : 0));
+                AddCtx(loc.T("CtxCopyLink"), "\uE71B", () =>
+                {
+                    var dp = new DataPackage(); dp.SetText(linkUri); Clipboard.SetContent(dp);
+                });
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            if (hasImg && !string.IsNullOrWhiteSpace(srcUri))
+            {
+                AddCtx(loc.T("CtxOpenImageNewTab"), "\uE91B", () => OpenNewTab(srcUri));
+                AddCtx(loc.T("CtxSaveImageAs"), "\uE74E", () =>
+                {
+                    var escaped = JsonSerializer.Serialize(srcUri);
+                    _ = core.ExecuteScriptAsync($"(() => {{ const a = document.createElement('a'); a.href = {escaped}; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }})()");
+                });
+                AddCtx(loc.T("CtxCopyImageUrl"), "\uE8C8", () =>
+                {
+                    var dp = new DataPackage(); dp.SetText(srcUri); Clipboard.SetContent(dp);
+                });
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            if (hasSelection && !string.IsNullOrWhiteSpace(selText))
+            {
+                var trimmed = selText.Trim();
+                var shortText = trimmed.Length > 26 ? trimmed[..26] + "..." : trimmed;
+                var engine = App.State.GetDefaultSearchEngine();
+
+                if (!isEditable)
+                {
+                    AddCtx(loc.T("CtxCopy"), "\uE8C8", () =>
+                    {
+                        var dp = new DataPackage(); dp.SetText(selText); Clipboard.SetContent(dp);
+                    });
+                }
+                AddCtx(string.Format(loc.T("CtxSearchFor"), shortText), "\uE721", () =>
+                    OpenNewTab(string.Format(engine.SearchUrlTemplate, Uri.EscapeDataString(trimmed))));
+                if (!trimmed.Contains(' ') && trimmed.Contains('.'))
+                {
+                    AddCtx(loc.T("CtxOpenLinkAsUrl"), "\uE774", () => OpenNewTab(ResolveUserInputToUrl(trimmed)));
+                }
+                menu.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            AddCtx(loc.T("CtxBack"), "\uE72B", () => { if (core.CanGoBack) core.GoBack(); }, core.CanGoBack);
+            AddCtx(loc.T("CtxForward"), "\uE72A", () => { if (core.CanGoForward) core.GoForward(); }, core.CanGoForward);
+            AddCtx(loc.T("CtxReload"), "\uE72C", () => core.Reload());
+            menu.Items.Add(new MenuFlyoutSeparator());
+            AddCtx(loc.T("CtxBookmarkPage"), "\uE734", () => { App.State.ToggleBookmark(tab.Title, tab.Url); UpdateToolbarForActiveTab(); });
+            AddCtx(loc.T("CtxSavePageAs"), "\uE74E", async () => { try { await core.ShowSaveAsUIAsync(); } catch { } });
+            AddCtx(loc.T("CtxPrintPage"), "\uE749", () => { try { core.ShowPrintUI(CoreWebView2PrintDialogKind.Browser); } catch { } });
+            AddCtx(loc.T("CtxTakeScreenshot"), "\uE722", () => ScreenshotBtn_Click(this, new RoutedEventArgs()));
+            menu.Items.Add(new MenuFlyoutSeparator());
+            AddCtx(loc.T("CtxViewSource"), "\uE943", () => OpenNewTab("view-source:" + tab.Url));
+            AddCtx(loc.T("CtxInspectElement"), "\uE90F", OpenDevToolsForActiveTab);
+
+            var scale = wv.XamlRoot?.RasterizationScale ?? 1.0;
+            var dipPt = new Windows.Foundation.Point(location.X / scale, location.Y / scale);
+            menu.ShowAt(wv, new FlyoutShowOptions { Position = dipPt });
         }
 
         private void OpenFindBar()

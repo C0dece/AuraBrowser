@@ -52,8 +52,16 @@ namespace WebView2_WinUI3_Sample.Views
             BlurIntensitySlider.Minimum = 0;
             IconTileOpacitySlider.Maximum = 100;
             IconTileOpacitySlider.Minimum = 0;
-            CornerRadiusSlider.Maximum = 20;
-            CornerRadiusSlider.Minimum = 0;
+            TabsRadiusSlider.Maximum = 18;
+            TabsRadiusSlider.Minimum = 0;
+            OmniboxRadiusSlider.Maximum = 22;
+            OmniboxRadiusSlider.Minimum = 0;
+            ButtonsRadiusSlider.Maximum = 18;
+            ButtonsRadiusSlider.Minimum = 0;
+            PopupsRadiusSlider.Maximum = 24;
+            PopupsRadiusSlider.Minimum = 0;
+            ViewportRadiusSlider.Maximum = 24;
+            ViewportRadiusSlider.Minimum = 0;
             UpdateProgressBar.Maximum = 100;
             UpdateProgressBar.Minimum = 0;
             _isLoadingUi = false;
@@ -69,7 +77,7 @@ namespace WebView2_WinUI3_Sample.Views
 
         public void SelectCategory(int index)
         {
-            _activeCategory = Math.Clamp(index, 0, 6);
+            _activeCategory = Math.Clamp(index, 0, 7);
             UpdateCategoryVisibility();
         }
 
@@ -91,6 +99,7 @@ namespace WebView2_WinUI3_Sample.Views
                 SettingsHeaderText.Text = loc.T("Settings");
                 NavAppearanceText.Text = loc.T("Settings_Appearance");
                 NavTabsText.Text = loc.T("Settings_Tabs");
+                NavSpeedDialText.Text = loc.T("Settings_SpeedDial");
                 NavSearchText.Text = loc.T("Settings_Search");
                 NavToolbarText.Text = loc.T("Settings_Toolbar");
                 NavPrivacyText.Text = loc.T("Settings_Privacy");
@@ -135,12 +144,16 @@ namespace WebView2_WinUI3_Sample.Views
                 AccentColorLabel.Text = loc.T("AccentColor");
 
                 CornerRadiusSectionTitle.Text = loc.T("CornerRadiusSection");
-                CornerRadiusLabel.Text = loc.T("CornerRadius");
-                RoundTabsLabel.Text = loc.T("RoundTabsLabel");
-                RoundOmniboxLabel.Text = loc.T("RoundOmniboxLabel");
-                RoundButtonsLabel.Text = loc.T("RoundButtonsLabel");
-                ApplyRadiusViewportLabel.Text = loc.T("ApplyRadiusViewport");
-                RoundPopupsLabel.Text = loc.T("RoundPopupsLabel");
+                TabsRadiusLabel.Text = loc.T("TabsRadiusLabel");
+                OmniboxRadiusLabel.Text = loc.T("OmniboxRadiusLabel");
+                ButtonsRadiusLabel.Text = loc.T("ButtonsRadiusLabel");
+                PopupsRadiusLabel.Text = loc.T("PopupsRadiusLabel");
+                ViewportRadiusLabel.Text = loc.T("ViewportRadiusLabel");
+                ViewportCornersWhichLabel.Text = loc.T("ViewportCornersWhich");
+                ViewportTopLeftCheck.Content = loc.T("CornerTopLeft");
+                ViewportTopRightCheck.Content = loc.T("CornerTopRight");
+                ViewportBottomLeftCheck.Content = loc.T("CornerBottomLeft");
+                ViewportBottomRightCheck.Content = loc.T("CornerBottomRight");
 
                 CustomColorsTitleText.Text = loc.T("CustomThemeColors");
                 ClearCustomColorsBtn.Content = loc.T("ClearCustomColors");
@@ -165,13 +178,26 @@ namespace WebView2_WinUI3_Sample.Views
                 IconTileOpacityValueText.Text = $"{s.IconTileOpacityPercent}%";
                 IconTileColorBox.Text = s.IconTileBackgroundHex;
 
-                CornerRadiusSlider.Value = Math.Clamp(s.CornerRadius, 0, 20);
-                CornerRadiusValueText.Text = $"{s.CornerRadius}px";
+                TabsRadiusSlider.Value = Math.Clamp(s.TabsCornerRadius, 0, 18);
+                TabsRadiusValueText.Text = $"{s.TabsCornerRadius}px";
+                OmniboxRadiusSlider.Value = Math.Clamp(s.OmniboxCornerRadius, 0, 22);
+                OmniboxRadiusValueText.Text = $"{s.OmniboxCornerRadius}px";
+                ButtonsRadiusSlider.Value = Math.Clamp(s.ButtonsCornerRadius, 0, 18);
+                ButtonsRadiusValueText.Text = $"{s.ButtonsCornerRadius}px";
+                PopupsRadiusSlider.Value = Math.Clamp(s.CardsCornerRadius, 0, 24);
+                PopupsRadiusValueText.Text = $"{s.CardsCornerRadius}px";
+                ViewportRadiusSlider.Value = Math.Clamp(s.ViewportCornerRadius, 0, 24);
+                ViewportRadiusValueText.Text = $"{s.ViewportCornerRadius}px";
+
                 RoundTabsToggle.IsOn = s.RoundTabs;
                 RoundOmniboxToggle.IsOn = s.RoundOmnibox;
                 RoundButtonsToggle.IsOn = s.RoundButtons;
                 ApplyRadiusViewportToggle.IsOn = s.ApplyCornerRadiusToViewport;
                 RoundPopupsToggle.IsOn = s.RoundPopupsAndCards;
+                ViewportTopLeftCheck.IsChecked = s.ViewportRoundTopLeft;
+                ViewportTopRightCheck.IsChecked = s.ViewportRoundTopRight;
+                ViewportBottomLeftCheck.IsChecked = s.ViewportRoundBottomLeft;
+                ViewportBottomRightCheck.IsChecked = s.ViewportRoundBottomRight;
 
                 CustomBgBox.Text = s.CustomBackgroundHex;
                 CustomSurfaceBox.Text = s.CustomSurfaceHex;
@@ -214,7 +240,7 @@ namespace WebView2_WinUI3_Sample.Views
                 HttpsOnlyToggle.IsOn = s.HttpsOnlyMode;
                 HomePageBox.Text = s.HomePageUrl;
 
-                // Toolbar Editor (Vivaldi style)
+                // Toolbar & Panel Editor
                 ToolbarTitleText.Text = loc.T("Settings_Toolbar");
                 ToolbarDescText.Text = loc.T("ToolbarEditorDesc");
                 ResetToolbarBtn.Content = loc.T("ResetDefaults");
@@ -224,12 +250,38 @@ namespace WebView2_WinUI3_Sample.Views
                 ShowBookmarksBarLabel.Text = loc.T("ShowBookmarksBar");
                 ShowSidebarRailLabel.Text = loc.T("ShowSidebarRail");
                 ShowStatusBarLabel.Text = loc.T("ShowStatusBar");
+                ShowPanelToggleButtonsLabel.Text = loc.T("ShowPanelToggleButtons");
+                AutoHideBookmarksBarLabel.Text = loc.T("AutoHideBookmarksBar");
+                AutoHideSidebarRailLabel.Text = loc.T("AutoHideSidebarRail");
+                AutoHideStatusBarLabel.Text = loc.T("AutoHideStatusBar");
 
                 ShowTabBarToggle.IsOn = tb.ShowTabBar;
                 ShowAddressBarToggle.IsOn = tb.ShowAddressBar;
                 ShowBookmarksBarToggle.IsOn = tb.ShowBookmarksBar;
                 ShowSidebarRailToggle.IsOn = tb.ShowSidebarRail;
                 ShowStatusBarToggle.IsOn = tb.ShowStatusBar;
+                ShowPanelToggleButtonsToggle.IsOn = s.ShowPanelToggleButtons;
+                AutoHideBookmarksBarToggle.IsOn = s.AutoHideBookmarksBar;
+                AutoHideSidebarRailToggle.IsOn = s.AutoHideSidebarRail;
+                AutoHideStatusBarToggle.IsOn = s.AutoHideStatusBar;
+
+                // Speed Dial Settings
+                SpeedDialTitleText.Text = loc.T("Settings_SpeedDial");
+                SpeedDialDescText.Text = loc.T("Settings_SpeedDial_Desc");
+                SpeedDialTileSizeLabel.Text = loc.T("SpeedDialTileSize");
+                SpeedDialSizeSmallBtn.Content = loc.T("SizeSmall");
+                SpeedDialSizeMediumBtn.Content = loc.T("SizeMedium");
+                SpeedDialSizeLargeBtn.Content = loc.T("SizeLarge");
+                SpeedDialShowSearchLabel.Text = loc.T("SpeedDialShowSearch");
+                SpeedDialShowUrlsLabel.Text = loc.T("SpeedDialShowUrls");
+                SpeedDialShowWsLabel.Text = loc.T("SpeedDialShowWorkspaceLabel");
+                SpeedDialBgBox.Header = loc.T("SpeedDialBgColor");
+                ResetSpeedDialTilesBtn.Content = loc.T("ResetSpeedDialTiles");
+
+                SpeedDialShowSearchToggle.IsOn = s.SpeedDialShowSearch;
+                SpeedDialShowUrlsToggle.IsOn = s.SpeedDialShowUrls;
+                SpeedDialShowWsToggle.IsOn = s.SpeedDialShowWorkspaceLabel;
+                SpeedDialBgBox.Text = s.SpeedDialBackgroundHex;
 
                 EditingPanelLabel.Text = loc.T("EditingPanelLabel");
                 EditPanelAddressBtn.Content = loc.T("TopAddressBarGroup");
@@ -369,7 +421,6 @@ namespace WebView2_WinUI3_Sample.Views
             "TabSearch" => ("Быстрые команды", "Quick Commands", "\uE756"),
             "Bookmarks" => ("Закладки", "Bookmarks", "\uE728"),
             "History" => ("История", "History", "\uE81C"),
-            "Notes" => ("Заметки", "Notes", "\uE70B"),
             "Separator" => ("Разделитель |", "Separator |", "\uE7C3"),
             "FlexibleSpace" => ("Гибкий отступ ↔", "Flexible Spacer ↔", "\uE76F"),
             _ => (token, token, "\uE713")
@@ -378,7 +429,7 @@ namespace WebView2_WinUI3_Sample.Views
         private static string[] GetAvailableTokensForPanel(string panel) => panel switch
         {
             "status" => new[] { "SplitMode", "Screenshot", "Zoom", "Separator" },
-            "sidebar" => new[] { "Bookmarks", "History", "Downloads", "Notes" },
+            "sidebar" => new[] { "Bookmarks", "History", "Downloads" },
             _ => new[] { "Back", "Forward", "Reload", "Home", "PinnedExtensions", "Extensions", "Downloads", "Menu", "SplitMode", "Screenshot", "Settings", "TabSearch", "Separator", "FlexibleSpace" }
         };
 
@@ -506,12 +557,12 @@ namespace WebView2_WinUI3_Sample.Views
             var sections = new[]
             {
                 SectionAppearance, SectionTabs, SectionSearch, SectionToolbar,
-                SectionPrivacy, SectionShortcuts, SectionUpdates
+                SectionPrivacy, SectionShortcuts, SectionUpdates, SectionSpeedDial
             };
             var navButtons = new[]
             {
                 NavAppearance, NavTabs, NavSearch, NavToolbar,
-                NavPrivacy, NavShortcuts, NavUpdates
+                NavPrivacy, NavShortcuts, NavUpdates, NavSpeedDial
             };
 
             var primaryBrush = (Brush)Application.Current.Resources["AuraSecondaryContainerBrush"];
@@ -556,13 +607,11 @@ namespace WebView2_WinUI3_Sample.Views
                 bool isSel = string.Equals(btn.Tag?.ToString(), s.AccentColorHex, StringComparison.OrdinalIgnoreCase);
                 btn.BorderBrush = isSel ? activeBorder : inactiveBorder;
             }
-            foreach (var btn in CornerRadiusPanel.Children.OfType<Button>())
-            {
-                bool isSel = int.TryParse(btn.Tag?.ToString(), out var r) && r == s.CornerRadius;
-                StyleOptionBtn(btn, isSel);
-            }
+            StyleOptionBtn(SpeedDialSizeSmallBtn, s.SpeedDialTileSize == "Small");
+            StyleOptionBtn(SpeedDialSizeMediumBtn, s.SpeedDialTileSize != "Small" && s.SpeedDialTileSize != "Large");
+            StyleOptionBtn(SpeedDialSizeLargeBtn, s.SpeedDialTileSize == "Large");
 
-            var cardCorner = new CornerRadius(s.RoundPopupsAndCards ? Math.Clamp(s.CornerRadius, 0, 20) : 0);
+            var cardCorner = new CornerRadius(s.RoundPopupsAndCards ? Math.Clamp(s.CardsCornerRadius, 0, 24) : 0);
             CardAppearanceBase.CornerRadius = cardCorner;
             CardAppearanceGlass.CornerRadius = cardCorner;
             CardAppearanceRadius.CornerRadius = cardCorner;
@@ -661,17 +710,32 @@ namespace WebView2_WinUI3_Sample.Views
             }
         }
 
-        private void RadiusBtn_Click(object sender, RoutedEventArgs e)
+        private void ViewportCorner_Changed(object sender, RoutedEventArgs e)
         {
-            if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out var rad))
+            if (_isLoadingUi) return;
+            var s = App.State.Settings;
+            s.ViewportRoundTopLeft = ViewportTopLeftCheck.IsChecked == true;
+            s.ViewportRoundTopRight = ViewportTopRightCheck.IsChecked == true;
+            s.ViewportRoundBottomLeft = ViewportBottomLeftCheck.IsChecked == true;
+            s.ViewportRoundBottomRight = ViewportBottomRightCheck.IsChecked == true;
+            App.State.SaveSettings();
+        }
+
+        private void SpeedDialSizeBtn_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string size)
             {
-                App.State.Settings.CornerRadius = rad;
-                _isLoadingUi = true;
-                CornerRadiusSlider.Value = rad;
-                CornerRadiusValueText.Text = $"{rad}px";
-                _isLoadingUi = false;
+                App.State.Settings.SpeedDialTileSize = size;
                 App.State.SaveSettings();
+                HighlightSelectedButtons();
             }
+        }
+
+        private void ResetSpeedDialTilesBtn_Click(object sender, RoutedEventArgs e)
+        {
+            App.State.ResetSpeedDialDefaults();
+            SpeedDialStatusText.Text = App.State.Loc.T("SpeedDialTilesResetDone");
+            SpeedDialStatusText.Visibility = Visibility.Visible;
         }
 
         private void AppearanceSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -682,12 +746,22 @@ namespace WebView2_WinUI3_Sample.Views
             s.BlurTintPercent = (int)Math.Round(BlurTintSlider.Value);
             s.BlurIntensityPercent = (int)Math.Round(BlurIntensitySlider.Value);
             s.IconTileOpacityPercent = (int)Math.Round(IconTileOpacitySlider.Value);
-            s.CornerRadius = (int)Math.Round(CornerRadiusSlider.Value);
+            s.TabsCornerRadius = (int)Math.Round(TabsRadiusSlider.Value);
+            s.OmniboxCornerRadius = (int)Math.Round(OmniboxRadiusSlider.Value);
+            s.ButtonsCornerRadius = (int)Math.Round(ButtonsRadiusSlider.Value);
+            s.CardsCornerRadius = (int)Math.Round(PopupsRadiusSlider.Value);
+            s.ViewportCornerRadius = (int)Math.Round(ViewportRadiusSlider.Value);
+            s.CornerRadius = s.CardsCornerRadius;
+
             PanelOpacityValueText.Text = $"{s.PanelOpacityPercent}%";
             BlurTintValueText.Text = $"{s.BlurTintPercent}%";
             BlurIntensityValueText.Text = $"{s.BlurIntensityPercent}%";
             IconTileOpacityValueText.Text = $"{s.IconTileOpacityPercent}%";
-            CornerRadiusValueText.Text = $"{s.CornerRadius}px";
+            TabsRadiusValueText.Text = $"{s.TabsCornerRadius}px";
+            OmniboxRadiusValueText.Text = $"{s.OmniboxCornerRadius}px";
+            ButtonsRadiusValueText.Text = $"{s.ButtonsCornerRadius}px";
+            PopupsRadiusValueText.Text = $"{s.CardsCornerRadius}px";
+            ViewportRadiusValueText.Text = $"{s.ViewportCornerRadius}px";
             App.State.SaveSettings();
         }
 
@@ -701,6 +775,7 @@ namespace WebView2_WinUI3_Sample.Views
             s.CustomHighlightHex = CustomHighlightBox.Text.Trim();
             s.GlassTintColorHex = GlassTintBox.Text.Trim();
             s.IconTileBackgroundHex = IconTileColorBox.Text.Trim();
+            s.SpeedDialBackgroundHex = SpeedDialBgBox.Text.Trim();
             s.ThemePresetId = "custom";
             App.State.SaveSettings();
         }
@@ -787,6 +862,14 @@ namespace WebView2_WinUI3_Sample.Views
             s.Toolbar.ShowSidebarRail = ShowSidebarRailToggle.IsOn;
             s.Toolbar.ShowStatusBar = ShowStatusBarToggle.IsOn;
             s.Toolbar.ShowStatusAdBlockCount = StatusAdBlockToggle.IsOn;
+
+            s.ShowPanelToggleButtons = ShowPanelToggleButtonsToggle.IsOn;
+            s.AutoHideBookmarksBar = AutoHideBookmarksBarToggle.IsOn;
+            s.AutoHideSidebarRail = AutoHideSidebarRailToggle.IsOn;
+            s.AutoHideStatusBar = AutoHideStatusBarToggle.IsOn;
+            s.SpeedDialShowSearch = SpeedDialShowSearchToggle.IsOn;
+            s.SpeedDialShowUrls = SpeedDialShowUrlsToggle.IsOn;
+            s.SpeedDialShowWorkspaceLabel = SpeedDialShowWsToggle.IsOn;
 
             s.DnsOverHttpsEnabled = DohToggle.IsOn;
             s.BlockPopups = BlockPopupsToggle.IsOn;

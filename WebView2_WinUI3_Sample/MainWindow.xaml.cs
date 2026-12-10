@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -46,8 +48,12 @@ namespace WebView2_WinUI3_Sample
         private DispatcherTimer? _hibernateTimer;
         private string? _detectedWebStoreId;
         private double _splitRatio = 0.5;
+        private int _remoteDebugPort;
+        private bool _bookmarksAutoHovered;
+        private bool _sidebarAutoHovered;
+        private bool _statusAutoHovered;
 
-        // Extra dynamic toolbar buttons created for Vivaldi-style customizable toolbars
+        // Extra dynamic toolbar buttons created for customizable toolbars
         private Button? _dynTabSearchBtn;
         private Button? _dynSplitBtn;
         private Button? _dynScreenshotBtn;
@@ -108,12 +114,28 @@ namespace WebView2_WinUI3_Sample
             StartHibernateTimer();
         }
 
+        private static int FindFreeLoopbackPort()
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+
         private async Task<CoreWebView2Profile?> EnsureBackgroundProfileAsync()
         {
             if (_isWindowClosing) return null;
             if (_webViewEnv == null)
             {
-                var options = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true };
+                if (_remoteDebugPort == 0)
+                {
+                    _remoteDebugPort = FindFreeLoopbackPort();
+                }
+                var browserArgs = $"--remote-debugging-port={_remoteDebugPort} --enable-smooth-scrolling";
+                var options = new CoreWebView2EnvironmentOptions
+                {
+                    AreBrowserExtensionsEnabled = true,
+                    AdditionalBrowserArguments = browserArgs
+                };
                 _webViewEnv = await CoreWebView2Environment.CreateWithOptionsAsync(
                     null,
                     App.State.Persistence.WebView2ProfileDir,
@@ -255,26 +277,29 @@ namespace WebView2_WinUI3_Sample
             // Address bar visibility
             AddressToolbarGrid.Visibility = tb.ShowAddressBar ? Visibility.Visible : Visibility.Collapsed;
 
-            // Workspace button & Search engine icon visibility
+            // Workspace button, Search engine icon, Quick panel toggles
             WorkspaceBtn.Visibility = s.EnableWorkspacesInTabStrip ? Visibility.Visible : Visibility.Collapsed;
             SearchEnginePillBtn.Visibility = s.ShowSearchEnginePickerInOmnibox ? Visibility.Visible : Visibility.Collapsed;
+            QuickPanelTogglesPanel.Visibility = s.ShowPanelToggleButtons ? Visibility.Visible : Visibility.Collapsed;
 
-            // Bookmarks bar & Sidebar & Status bar
-            BookmarksBar.Visibility = tb.ShowBookmarksBar ? Visibility.Visible : Visibility.Collapsed;
-            SidebarRail.Visibility = tb.ShowSidebarRail ? Visibility.Visible : Visibility.Collapsed;
-            if (!tb.ShowSidebarRail && _activeDrawer != SidebarSection.None)
-            {
-                SetDrawer(SidebarSection.None);
-            }
+            // Bookmarks bar, Sidebar rail, Status bar (with Auto-Hide support)
+            UpdateAutoHidePanelsVisibility();
 
-            StatusBarGrid.Visibility = tb.ShowStatusBar ? Visibility.Visible : Visibility.Collapsed;
-            AdBlockStatusText.Visibility = tb.ShowStatusAdBlockCount ? Visibility.Visible : Visibility.Collapsed;
-
-            // Hide AI Assistant completely unless explicitly enabled
+            // Hide AI Assistant & Notes unless explicitly enabled
             RailAiBtn.Visibility = s.EnableAiAssistant ? Visibility.Visible : Visibility.Collapsed;
             if (!s.EnableAiAssistant && _activeDrawer == SidebarSection.AiAssistant)
             {
                 SetDrawer(SidebarSection.None);
+            }
+            RailNotesBtn.Visibility = s.EnableNotes && tb.ShowSidebarNotes ? Visibility.Visible : Visibility.Collapsed;
+            if (!s.EnableNotes && _activeDrawer == SidebarSection.Notes)
+            {
+                SetDrawer(SidebarSection.None);
+            }
+
+            if (s.DevToolsDockRight && App.State.Settings.DevToolsPaneWidth >= 260)
+            {
+                DevToolsDockPanel.Width = Math.Clamp(s.DevToolsPaneWidth, 260, 900);
             }
 
             RebuildToolbarsFromConfig();
@@ -282,22 +307,115 @@ namespace WebView2_WinUI3_Sample
             UpdateSearchEnginePill();
         }
 
+        private void UpdateAutoHidePanelsVisibility()
+        {
+            var s = App.State.Settings;
+            var tb = s.Toolbar;
+
+            bool showBm = tb.ShowBookmarksBar && (!s.AutoHideBookmarksBar || _bookmarksAutoHovered);
+            BookmarksBar.Visibility = showBm ? Visibility.Visible : Visibility.Collapsed;
+            BookmarksHotzone.Visibility = tb.ShowBookmarksBar && s.AutoHideBookmarksBar && !showBm ? Visibility.Visible : Visibility.Collapsed;
+
+            bool showSb = tb.ShowSidebarRail && (!s.AutoHideSidebarRail || _sidebarAutoHovered || _activeDrawer != SidebarSection.None);
+            SidebarRail.Visibility = showSb ? Visibility.Visible : Visibility.Collapsed;
+            SidebarHotzone.Visibility = tb.ShowSidebarRail && s.AutoHideSidebarRail && !showSb ? Visibility.Visible : Visibility.Collapsed;
+            if (!tb.ShowSidebarRail && _activeDrawer != SidebarSection.None)
+            {
+                SetDrawer(SidebarSection.None);
+            }
+
+            bool showSt = tb.ShowStatusBar && (!s.AutoHideStatusBar || _statusAutoHovered);
+            StatusBarGrid.Visibility = showSt ? Visibility.Visible : Visibility.Collapsed;
+            StatusHotzone.Visibility = tb.ShowStatusBar && s.AutoHideStatusBar && !showSt ? Visibility.Visible : Visibility.Collapsed;
+            AdBlockStatusText.Visibility = tb.ShowStatusAdBlockCount ? Visibility.Visible : Visibility.Collapsed;
+
+            var res = Application.Current.Resources;
+            var activeFg = (Brush)res["AuraPrimaryBrush"];
+            var mutedFg = (Brush)res["AuraOnSurfaceVariantBrush"];
+            QuickToggleSidebarBtn.Foreground = tb.ShowSidebarRail ? activeFg : mutedFg;
+            QuickToggleBookmarksBtn.Foreground = tb.ShowBookmarksBar ? activeFg : mutedFg;
+            QuickToggleStatusBtn.Foreground = tb.ShowStatusBar ? activeFg : mutedFg;
+        }
+
+        private void QuickToggleSidebarBtn_Click(object sender, RoutedEventArgs e)
+        {
+            App.State.Settings.Toolbar.ShowSidebarRail = !App.State.Settings.Toolbar.ShowSidebarRail;
+            App.State.SaveSettings();
+        }
+
+        private void QuickToggleBookmarksBtn_Click(object sender, RoutedEventArgs e)
+        {
+            App.State.Settings.Toolbar.ShowBookmarksBar = !App.State.Settings.Toolbar.ShowBookmarksBar;
+            App.State.SaveSettings();
+        }
+
+        private void QuickToggleStatusBtn_Click(object sender, RoutedEventArgs e)
+        {
+            App.State.Settings.Toolbar.ShowStatusBar = !App.State.Settings.Toolbar.ShowStatusBar;
+            App.State.SaveSettings();
+        }
+
+        private void BookmarksHotzone_PointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            _bookmarksAutoHovered = true;
+            UpdateAutoHidePanelsVisibility();
+        }
+
+        private void BookmarksRegion_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (App.State.Settings.AutoHideBookmarksBar)
+            {
+                _bookmarksAutoHovered = false;
+                UpdateAutoHidePanelsVisibility();
+            }
+        }
+
+        private void SidebarHotzone_PointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            _sidebarAutoHovered = true;
+            UpdateAutoHidePanelsVisibility();
+        }
+
+        private void SidebarRegion_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (App.State.Settings.AutoHideSidebarRail && _activeDrawer == SidebarSection.None)
+            {
+                _sidebarAutoHovered = false;
+                UpdateAutoHidePanelsVisibility();
+            }
+        }
+
+        private void StatusHotzone_PointerEntered(object sender, PointerRoutedEventArgs e)
+        {
+            _statusAutoHovered = true;
+            UpdateAutoHidePanelsVisibility();
+        }
+
+        private void StatusRegion_PointerExited(object sender, PointerRoutedEventArgs e)
+        {
+            if (App.State.Settings.AutoHideStatusBar)
+            {
+                _statusAutoHovered = false;
+                UpdateAutoHidePanelsVisibility();
+            }
+        }
+
         private void ApplyCornerRadiusAndDensityToShell(BrowserSettings s)
         {
-            int r = Math.Clamp(s.CornerRadius, 0, 20);
-            int btnR = s.RoundButtons ? (r == 0 ? 0 : Math.Min(15, Math.Max(4, r))) : 0;
-            int tabR = s.RoundTabs ? (r == 0 ? 0 : Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.75)))) : 0;
-            int omniR = s.RoundOmnibox ? (r == 0 ? 0 : Math.Min(18, Math.Max(4, r + 4))) : 0;
-            int cardR = s.RoundPopupsAndCards ? r : 0;
+            int btnR = s.RoundButtons ? Math.Clamp(s.ButtonsCornerRadius, 0, 18) : 0;
+            int tabR = s.RoundTabs ? Math.Clamp(s.TabsCornerRadius, 0, 18) : 0;
+            int omniR = s.RoundOmnibox ? Math.Clamp(s.OmniboxCornerRadius, 0, 22) : 0;
+            int cardR = s.RoundPopupsAndCards ? Math.Clamp(s.CardsCornerRadius, 0, 24) : 0;
+            int vpR = s.ApplyCornerRadiusToViewport ? Math.Clamp(s.ViewportCornerRadius, 0, 24) : 0;
 
             var btnCorner = new CornerRadius(btnR);
             var cardCorner = new CornerRadius(cardR);
 
             OmniboxBorder.CornerRadius = new CornerRadius(omniR);
-            SearchEnginePillBtn.CornerRadius = new CornerRadius(s.RoundOmnibox && r > 0 ? Math.Min(12, Math.Max(4, r)) : 0);
+            SearchEnginePillBtn.CornerRadius = new CornerRadius(omniR > 0 ? Math.Max(4, omniR - 4) : 0);
             SiteInfoBtn.CornerRadius = btnCorner;
             BookmarkStarBtn.CornerRadius = btnCorner;
-            OmniboxZoomBtn.CornerRadius = new CornerRadius(s.RoundOmnibox && r > 0 ? Math.Min(11, r) : 0);
+            OmniboxZoomBtn.CornerRadius = new CornerRadius(omniR > 0 ? Math.Min(11, omniR) : 0);
 
             BackBtn.CornerRadius = btnCorner;
             ForwardBtn.CornerRadius = btnCorner;
@@ -306,29 +424,36 @@ namespace WebView2_WinUI3_Sample
             ExtensionsToolbarBtn.CornerRadius = btnCorner;
             DownloadsToolbarBtn.CornerRadius = btnCorner;
             BrowserMenuBtn.CornerRadius = btnCorner;
+            QuickToggleSidebarBtn.CornerRadius = btnCorner;
+            QuickToggleBookmarksBtn.CornerRadius = btnCorner;
+            QuickToggleStatusBtn.CornerRadius = btnCorner;
 
             TabSearchBtn.CornerRadius = new CornerRadius(tabR);
             WorkspaceBtn.CornerRadius = new CornerRadius(tabR);
             NewTabTopBtn.CornerRadius = new CornerRadius(tabR);
             NewTabLeftBtn.CornerRadius = new CornerRadius(tabR);
 
-            RailBookmarksBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
-            RailHistoryBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
-            RailDownloadsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
-            RailNotesBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
-            RailExtensionsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
-            RailSettingsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailBookmarksBtn.CornerRadius = btnCorner;
+            RailHistoryBtn.CornerRadius = btnCorner;
+            RailDownloadsBtn.CornerRadius = btnCorner;
+            RailNotesBtn.CornerRadius = btnCorner;
+            RailExtensionsBtn.CornerRadius = btnCorner;
+            RailSettingsBtn.CornerRadius = btnCorner;
 
             FindBar.CornerRadius = cardCorner;
             QuickCommandsOverlay.CornerRadius = cardCorner;
             ExtensionPopupOverlay.CornerRadius = cardCorner;
             OmniboxPopupBorder.CornerRadius = cardCorner;
-            WebStoreInstallBanner.CornerRadius = new CornerRadius(s.RoundPopupsAndCards ? Math.Min(18, r + 4) : 0);
+            WebStoreInstallBanner.CornerRadius = new CornerRadius(cardR > 0 ? Math.Min(20, cardR + 4) : 0);
 
-            // Vivaldi-style rounded page viewport container
-            if (s.ApplyCornerRadiusToViewport && r > 0)
+            // Granular 4-corner viewport radius
+            if (vpR > 0 && (s.ViewportRoundTopLeft || s.ViewportRoundTopRight || s.ViewportRoundBottomRight || s.ViewportRoundBottomLeft))
             {
-                ContentFrameBorder.CornerRadius = new CornerRadius(Math.Min(16, r));
+                ContentFrameBorder.CornerRadius = new CornerRadius(
+                    s.ViewportRoundTopLeft ? vpR : 0,
+                    s.ViewportRoundTopRight ? vpR : 0,
+                    s.ViewportRoundBottomRight ? vpR : 0,
+                    s.ViewportRoundBottomLeft ? vpR : 0);
                 ContentFrameBorder.Margin = new Thickness(4, 2, 4, 4);
                 ContentFrameBorder.BorderThickness = new Thickness(1);
                 ContentFrameBorder.BorderBrush = (Brush)Application.Current.Resources["AuraOutlineVariantBrush"];
@@ -498,7 +623,7 @@ namespace WebView2_WinUI3_Sample
                 ["Bookmarks"] = (RailBookmarksBtn, tb.ShowSidebarBookmarks),
                 ["History"] = (RailHistoryBtn, tb.ShowSidebarHistory),
                 ["Downloads"] = (RailDownloadsBtn, tb.ShowSidebarDownloads),
-                ["Notes"] = (RailNotesBtn, tb.ShowSidebarNotes),
+                ["Notes"] = (RailNotesBtn, App.State.Settings.EnableNotes && tb.ShowSidebarNotes),
             };
             foreach (var kv in railMap)
             {
@@ -538,7 +663,7 @@ namespace WebView2_WinUI3_Sample
             }
             field.Foreground = fg;
             var s = App.State.Settings;
-            field.CornerRadius = new CornerRadius(s.RoundButtons && s.CornerRadius > 0 ? Math.Min(15, Math.Max(4, s.CornerRadius)) : 0);
+            field.CornerRadius = new CornerRadius(s.RoundButtons ? Math.Clamp(s.ButtonsCornerRadius, 0, 18) : 0);
             SetBtnTooltip(field, tooltip);
             return field;
         }
@@ -580,7 +705,7 @@ namespace WebView2_WinUI3_Sample
                     }
                     menu.Items.Add(new MenuFlyoutSeparator());
 
-                    var posSub = new MenuFlyoutSubItem { Text = loc.T("TabBarPosition") };
+                    var posSub = new MenuFlyoutSubItem { Text = loc.T("TabBarPosition"), Icon = new FontIcon { Glyph = "\uE8A9" } };
                     foreach (var pos in new[] { TabBarPositionOption.Top, TabBarPositionOption.Left, TabBarPositionOption.Bottom })
                     {
                         var pi = new ToggleMenuFlyoutItem { Text = loc.T(pos.ToString()), IsChecked = s.TabBarPosition == pos };
@@ -647,7 +772,10 @@ namespace WebView2_WinUI3_Sample
                 AddToggle(sidebarMenu, loc.T("ToggleBookmarksItem"), () => tb.ShowSidebarBookmarks, v => tb.ShowSidebarBookmarks = v);
                 AddToggle(sidebarMenu, loc.T("ToggleHistoryItem"), () => tb.ShowSidebarHistory, v => tb.ShowSidebarHistory = v);
                 AddToggle(sidebarMenu, loc.T("ToggleDownloadsItem"), () => tb.ShowSidebarDownloads, v => tb.ShowSidebarDownloads = v);
-                AddToggle(sidebarMenu, loc.T("ToggleNotesItem"), () => tb.ShowSidebarNotes, v => tb.ShowSidebarNotes = v);
+                if (s.EnableNotes)
+                {
+                    AddToggle(sidebarMenu, loc.T("ToggleNotesItem"), () => tb.ShowSidebarNotes, v => tb.ShowSidebarNotes = v);
+                }
                 AddToggle(sidebarMenu, loc.T("IconTileOpacity"), () => s.IconTileOpacityPercent > 0, v => s.IconTileOpacityPercent = v ? 35 : 0);
                 sidebarMenu.Items.Add(new MenuFlyoutSeparator());
                 AddAction(sidebarMenu, loc.T("CustomizeThisPanel"), "\uE70F", () => OpenNewTab("aura://settings#toolbar:sidebar"));
@@ -686,9 +814,17 @@ namespace WebView2_WinUI3_Sample
             AddressBar.PlaceholderText = loc.T("SearchPlaceholder");
             TabSearchInput.PlaceholderText = loc.T("TabSearchPlaceholder");
             WorkspacesFlyoutTitle.Text = loc.T("Workspaces");
-            NewWorkspaceNameBox.PlaceholderText = loc.T("WorkspaceName");
-            AddWorkspaceBtn.Content = loc.T("Create");
+            ShowCreateWorkspaceBtnText.Text = loc.T("CreateWorkspaceBtn");
+            WorkspaceEditorNameBox.PlaceholderText = loc.T("WorkspaceName");
+            WorkspaceEditorSaveBtn.Content = loc.T("SaveWorkspace");
+            WorkspaceEditorCancelBtn.Content = loc.T("CancelEdit");
             NewTabLeftBtnText.Text = loc.T("NewTab");
+            DevToolsTitleText.Text = loc.T("DevToolsTitle");
+            SetBtnTooltip(UndockDevToolsBtn, loc.T("UndockDevTools"));
+            SetBtnTooltip(CloseDevToolsBtn, loc.T("CloseDevTools"));
+            SetBtnTooltip(QuickToggleSidebarBtn, loc.T("ToggleSidebarRail"));
+            SetBtnTooltip(QuickToggleBookmarksBtn, loc.T("ToggleBookmarksBar"));
+            SetBtnTooltip(QuickToggleStatusBtn, loc.T("ToggleStatusBar"));
 
             PermCameraLabel.Text = loc.T("Camera");
             PermMicLabel.Text = loc.T("Microphone");
@@ -808,6 +944,7 @@ namespace WebView2_WinUI3_Sample
                 try { wv.Close(); } catch { }
             }
             _tabWebViews.Clear();
+            try { DevToolsWebView.Close(); } catch { }
             try { _backgroundProfileController?.Close(); } catch { }
             _backgroundProfileController = null;
         }

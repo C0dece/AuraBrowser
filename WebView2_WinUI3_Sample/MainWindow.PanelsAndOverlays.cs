@@ -24,6 +24,13 @@ namespace WebView2_WinUI3_Sample
         public string WorkspaceName { get; init; } = string.Empty;
     }
 
+    public sealed class WorkspaceIconOptionVm
+    {
+        public string Glyph { get; init; } = "\uE80F";
+        public Brush CardBackground { get; init; } = new SolidColorBrush(Colors.Transparent);
+        public Brush CardBorder { get; init; } = new SolidColorBrush(Colors.Transparent);
+    }
+
     public sealed class WorkspaceItemVm
     {
         public string Id { get; init; } = string.Empty;
@@ -33,7 +40,14 @@ namespace WebView2_WinUI3_Sample
         public SolidColorBrush AccentBrush { get; init; } = new(Colors.DodgerBlue);
         public Brush CardBackground { get; init; } = new SolidColorBrush(Colors.Transparent);
         public Brush CardBorder { get; init; } = new SolidColorBrush(Colors.Transparent);
+        public Visibility DefaultBadgeVisibility { get; init; } = Visibility.Collapsed;
+        public string DefaultBadgeText { get; init; } = string.Empty;
+        public Visibility MoveVisibility { get; init; } = Visibility.Visible;
         public Visibility DeleteVisibility { get; init; } = Visibility.Visible;
+        public Visibility DividerAfterVisibility { get; init; } = Visibility.Collapsed;
+        public string MoveUpTooltip { get; init; } = string.Empty;
+        public string MoveDownTooltip { get; init; } = string.Empty;
+        public string EditTooltip { get; init; } = string.Empty;
     }
 
     public sealed class DownloadItemVm
@@ -72,13 +86,32 @@ namespace WebView2_WinUI3_Sample
     {
         private readonly List<ChatMessageModel> _chatHistory = new();
         private string? _activePopupExtensionId;
-        private string _newWorkspaceGlyph = "\uE80F";
+        private string? _editingWorkspaceId;
+        private string _editorWorkspaceGlyph = "\uE80F";
+        private string _editorWorkspaceColorHex = "#1A73E8";
         private string? _draggingTabId;
         private string? _draggingBookmarkId;
         private string? _draggingUrl;
 
+        private static readonly string[] WorkspaceGlyphOptions =
+        {
+            "\uE80F", "\uE821", "\uE943", "\uE774",
+            "\uE734", "\uE7FC", "\uE82D", "\uE790",
+            "\uE8D6", "\uE7BF", "\uE722", "\uE724",
+            "\uE72E", "\uEA80", "\uE8B7", "\uE716"
+        };
+
         private void RenderWorkspaceButton()
         {
+            var ordered = App.State.Session.Workspaces
+                .OrderByDescending(w => w.IsDefault || w.Id == "main")
+                .ToList();
+            if (ordered.Count > 0 && ordered.Count == App.State.Session.Workspaces.Count)
+            {
+                App.State.Session.Workspaces.Clear();
+                App.State.Session.Workspaces.AddRange(ordered);
+            }
+
             var activeWs = App.State.Session.Workspaces.FirstOrDefault(w => w.Id == App.State.Session.ActiveWorkspaceId)
                            ?? App.State.Session.Workspaces[0];
             WorkspaceNameText.Text = activeWs.Name;
@@ -91,37 +124,179 @@ namespace WebView2_WinUI3_Sample
             var normalBg = (Brush)res["AuraIconTileBrush"];
             var activeBorder = (Brush)res["AuraPrimaryBrush"];
             var normalBorder = new SolidColorBrush(Colors.Transparent);
+            var loc = App.State.Loc;
 
-            WorkspacesListControl.ItemsSource = App.State.Session.Workspaces.Select(w => new WorkspaceItemVm
+            WorkspacesListControl.ItemsSource = App.State.Session.Workspaces.Select((w, idx) =>
             {
-                Id = w.Id,
-                Name = w.Name,
-                IconGlyph = string.IsNullOrWhiteSpace(w.IconGlyph) ? "\uE80F" : w.IconGlyph,
-                TabCountText = GetWorkspaceTabs(w.Id).Count.ToString(),
-                AccentBrush = new SolidColorBrush(ThemeService.ParseHex(w.AccentHex, Color.FromArgb(255, 26, 115, 232))),
-                CardBackground = w.Id == activeWs.Id ? activeBg : normalBg,
-                CardBorder = w.Id == activeWs.Id ? activeBorder : normalBorder,
-                DeleteVisibility = App.State.Session.Workspaces.Count > 1 ? Visibility.Visible : Visibility.Collapsed
+                bool isBase = w.IsDefault || w.Id == "main";
+                return new WorkspaceItemVm
+                {
+                    Id = w.Id,
+                    Name = w.Name,
+                    IconGlyph = string.IsNullOrWhiteSpace(w.IconGlyph) ? "\uE80F" : w.IconGlyph,
+                    TabCountText = GetWorkspaceTabs(w.Id).Count.ToString(),
+                    AccentBrush = new SolidColorBrush(ThemeService.ParseHex(w.AccentHex, Color.FromArgb(255, 26, 115, 232))),
+                    CardBackground = w.Id == activeWs.Id ? activeBg : normalBg,
+                    CardBorder = w.Id == activeWs.Id ? activeBorder : normalBorder,
+                    DefaultBadgeVisibility = isBase ? Visibility.Visible : Visibility.Collapsed,
+                    DefaultBadgeText = loc.T("BaseWorkspaceTag"),
+                    MoveVisibility = !isBase && App.State.Session.Workspaces.Count > 2 ? Visibility.Visible : Visibility.Collapsed,
+                    DeleteVisibility = !isBase && App.State.Session.Workspaces.Count > 1 ? Visibility.Visible : Visibility.Collapsed,
+                    DividerAfterVisibility = isBase && App.State.Session.Workspaces.Count > 1 ? Visibility.Visible : Visibility.Collapsed,
+                    MoveUpTooltip = loc.T("MoveWorkspaceUp"),
+                    MoveDownTooltip = loc.T("MoveWorkspaceDown"),
+                    EditTooltip = loc.T("EditWorkspace")
+                };
             }).ToList();
         }
 
-        private void WorkspaceNewIcon_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button btn && btn.Tag is string glyph)
-            {
-                _newWorkspaceGlyph = glyph;
-                HighlightNewWorkspaceIconPicker();
-            }
-        }
-
-        private void HighlightNewWorkspaceIconPicker()
+        private void RefreshWorkspaceEditorPickers()
         {
             var res = Application.Current.Resources;
             var activeBg = (Brush)res["AuraSecondaryContainerBrush"];
-            var normalBg = new SolidColorBrush(Colors.Transparent);
-            foreach (var b in NewWorkspaceIconPicker.Children.OfType<Button>())
+            var activeBorder = (Brush)res["AuraPrimaryBrush"];
+            var normalBg = (Brush)res["AuraSurfaceLowBrush"];
+            var normalBorder = (Brush)res["AuraOutlineVariantBrush"];
+
+            WorkspaceIconPickerControl.ItemsSource = WorkspaceGlyphOptions.Select(g => new WorkspaceIconOptionVm
             {
-                b.Background = b.Tag?.ToString() == _newWorkspaceGlyph ? activeBg : normalBg;
+                Glyph = g,
+                CardBackground = g == _editorWorkspaceGlyph ? activeBg : normalBg,
+                CardBorder = g == _editorWorkspaceGlyph ? activeBorder : normalBorder
+            }).ToList();
+
+            var selBorder = (Brush)res["AuraOnSurfaceBrush"];
+            var transparent = new SolidColorBrush(Colors.Transparent);
+            foreach (var btn in WorkspaceColorPickerPanel.Children.OfType<Button>())
+            {
+                bool isSel = string.Equals(btn.Tag?.ToString(), _editorWorkspaceColorHex, StringComparison.OrdinalIgnoreCase);
+                btn.BorderBrush = isSel ? selBorder : transparent;
+            }
+        }
+
+        private void ShowCreateWorkspaceBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var loc = App.State.Loc;
+            _editingWorkspaceId = null;
+            _editorWorkspaceGlyph = "\uE821";
+            var palette = new[] { "#1A73E8", "#007B83", "#8430CE", "#D56E0C", "#D93025", "#137333", "#E91E63", "#607D8B" };
+            _editorWorkspaceColorHex = palette[App.State.Session.Workspaces.Count % palette.Length];
+            WorkspaceEditorTitleText.Text = loc.T("CreateWorkspaceBtn");
+            WorkspaceEditorNameBox.Text = string.Empty;
+            WorkspaceEditorSaveBtn.Content = loc.T("Create");
+            WorkspaceEditorPanel.Visibility = Visibility.Visible;
+            RefreshWorkspaceEditorPickers();
+            WorkspaceEditorNameBox.Focus(FocusState.Programmatic);
+        }
+
+        private void EditWorkspace_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string wsId)
+            {
+                var ws = App.State.Session.Workspaces.FirstOrDefault(w => w.Id == wsId);
+                if (ws == null) return;
+                var loc = App.State.Loc;
+                _editingWorkspaceId = ws.Id;
+                _editorWorkspaceGlyph = string.IsNullOrWhiteSpace(ws.IconGlyph) ? "\uE80F" : ws.IconGlyph;
+                _editorWorkspaceColorHex = string.IsNullOrWhiteSpace(ws.AccentHex) ? "#1A73E8" : ws.AccentHex;
+                WorkspaceEditorTitleText.Text = loc.T("EditWorkspace");
+                WorkspaceEditorNameBox.Text = ws.Name;
+                WorkspaceEditorSaveBtn.Content = loc.T("SaveWorkspace");
+                WorkspaceEditorPanel.Visibility = Visibility.Visible;
+                RefreshWorkspaceEditorPickers();
+                WorkspaceEditorNameBox.Focus(FocusState.Programmatic);
+                WorkspaceEditorNameBox.SelectAll();
+            }
+        }
+
+        private void WorkspaceEditorIcon_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string glyph)
+            {
+                _editorWorkspaceGlyph = glyph;
+                RefreshWorkspaceEditorPickers();
+            }
+        }
+
+        private void WorkspaceEditorColor_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string hex)
+            {
+                _editorWorkspaceColorHex = hex;
+                RefreshWorkspaceEditorPickers();
+            }
+        }
+
+        private void WorkspaceEditorCancelBtn_Click(object sender, RoutedEventArgs e)
+        {
+            WorkspaceEditorPanel.Visibility = Visibility.Collapsed;
+            _editingWorkspaceId = null;
+        }
+
+        private void WorkspaceEditorSaveBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var name = WorkspaceEditorNameBox.Text.Trim();
+            if (string.IsNullOrEmpty(name)) return;
+
+            if (!string.IsNullOrEmpty(_editingWorkspaceId))
+            {
+                var existing = App.State.Session.Workspaces.FirstOrDefault(w => w.Id == _editingWorkspaceId);
+                if (existing != null)
+                {
+                    existing.Name = name;
+                    existing.IconGlyph = _editorWorkspaceGlyph;
+                    existing.AccentHex = _editorWorkspaceColorHex;
+                }
+                WorkspaceEditorPanel.Visibility = Visibility.Collapsed;
+                _editingWorkspaceId = null;
+                App.State.SaveSession();
+                RenderWorkspaceButton();
+                return;
+            }
+
+            var ws = new WorkspaceModel
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = name,
+                AccentHex = _editorWorkspaceColorHex,
+                IconGlyph = _editorWorkspaceGlyph,
+                IsDefault = false
+            };
+            App.State.Session.Workspaces.Add(ws);
+            App.State.Session.ActiveWorkspaceId = ws.Id;
+            WorkspaceEditorPanel.Visibility = Visibility.Collapsed;
+            WorkspacesFlyout.Hide();
+            RestoreActiveWorkspacePanes();
+            RenderAllChrome();
+        }
+
+        private void MoveWorkspaceUp_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string wsId)
+            {
+                var list = App.State.Session.Workspaces;
+                int idx = list.FindIndex(w => w.Id == wsId);
+                if (idx > 1) // index 0 is pinned base workspace
+                {
+                    (list[idx - 1], list[idx]) = (list[idx], list[idx - 1]);
+                    App.State.SaveSession();
+                    RenderWorkspaceButton();
+                }
+            }
+        }
+
+        private void MoveWorkspaceDown_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button btn && btn.Tag is string wsId)
+            {
+                var list = App.State.Session.Workspaces;
+                int idx = list.FindIndex(w => w.Id == wsId);
+                if (idx >= 1 && idx + 1 < list.Count)
+                {
+                    (list[idx], list[idx + 1]) = (list[idx + 1], list[idx]);
+                    App.State.SaveSession();
+                    RenderWorkspaceButton();
+                }
             }
         }
 
@@ -140,6 +315,9 @@ namespace WebView2_WinUI3_Sample
         {
             if (sender is Button btn && btn.Tag is string wsId && App.State.Session.Workspaces.Count > 1)
             {
+                var target = App.State.Session.Workspaces.FirstOrDefault(w => w.Id == wsId);
+                if (target == null || target.IsDefault || target.Id == "main") return;
+
                 var tabsToRemove = App.State.Session.Tabs.Where(t => t.WorkspaceId == wsId).ToList();
                 foreach (var t in tabsToRemove)
                 {
@@ -166,30 +344,10 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
-        private void AddWorkspaceBtn_Click(object sender, RoutedEventArgs e)
-        {
-            var name = NewWorkspaceNameBox.Text.Trim();
-            if (string.IsNullOrEmpty(name)) return;
-
-            var palette = new[] { "#1A73E8", "#007B83", "#8430CE", "#D56E0C", "#D93025" };
-            var ws = new WorkspaceModel
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = name,
-                AccentHex = palette[App.State.Session.Workspaces.Count % palette.Length],
-                IconGlyph = _newWorkspaceGlyph
-            };
-            App.State.Session.Workspaces.Add(ws);
-            App.State.Session.ActiveWorkspaceId = ws.Id;
-            NewWorkspaceNameBox.Text = string.Empty;
-            WorkspacesFlyout.Hide();
-            RestoreActiveWorkspacePanes();
-            RenderAllChrome();
-        }
-
         private void WorkspacesFlyout_Opening(object? sender, object e)
         {
-            HighlightNewWorkspaceIconPicker();
+            WorkspaceEditorPanel.Visibility = Visibility.Collapsed;
+            _editingWorkspaceId = null;
             RenderWorkspaceButton();
         }
 
@@ -392,8 +550,7 @@ namespace WebView2_WinUI3_Sample
             var hoverBg = (Brush)res["AuraSurfaceHighBrush"];
             var normalBg = new SolidColorBrush(Colors.Transparent);
             var settings = App.State.Settings;
-            int r = Math.Clamp(settings.CornerRadius, 0, 20);
-            var btnCorner = new CornerRadius(settings.RoundButtons && r > 0 ? Math.Min(8, r) : 0);
+            var btnCorner = new CornerRadius(settings.RoundButtons ? Math.Clamp(settings.ButtonsCornerRadius, 0, 18) : 0);
 
             foreach (var bm in App.State.Bookmarks.Where(b => b.ShowOnBar))
             {
@@ -544,20 +701,26 @@ namespace WebView2_WinUI3_Sample
 
         private void TabBar_DragOver(object sender, DragEventArgs e)
         {
-            if (!string.IsNullOrEmpty(_draggingUrl) || e.DataView.Properties.ContainsKey("AuraUrl"))
+            if (!string.IsNullOrEmpty(_draggingTabId) || !string.IsNullOrEmpty(_draggingUrl) || e.DataView.Properties.ContainsKey("AuraUrl"))
             {
-                e.AcceptedOperation = DataPackageOperation.Link;
+                e.AcceptedOperation = DataPackageOperation.Link | DataPackageOperation.Move;
             }
         }
 
         private void TabBar_Drop(object sender, DragEventArgs e)
         {
             ShowDragDropOverlay(false);
+            var tabId = e.DataView.Properties.TryGetValue("AuraTabId", out var tidVal) && tidVal is string tid ? tid : _draggingTabId;
             var url = e.DataView.Properties.TryGetValue("AuraUrl", out var val) && val is string s ? s : _draggingUrl;
-            if (!string.IsNullOrWhiteSpace(url))
+            if (!string.IsNullOrWhiteSpace(tabId) && App.State.Session.SplitMode != LayoutSplitMode.Single)
+            {
+                DetachTabFromSplit(tabId, url ?? string.Empty);
+            }
+            else if (!string.IsNullOrWhiteSpace(url) && string.IsNullOrWhiteSpace(tabId))
             {
                 OpenNewTab(url);
             }
+            _draggingTabId = null;
             _draggingUrl = null;
         }
 
@@ -654,15 +817,17 @@ namespace WebView2_WinUI3_Sample
 
                 var leftZone = MakeDropZone(loc.T("DropLeftSplit"), "\uE8A9", (tid, url) => DropIntoPane(tid, url, 0));
                 var rightZone = MakeDropZone(loc.T("DropRightSplit"), "\uE8A9", (tid, url) => DropIntoPane(tid, url, 1));
-                var bottomNewTab = MakeDropZone(loc.T("DropNewTab"), "\uE710", (tid, url) => { if (!string.IsNullOrWhiteSpace(tid)) ActivateTab(tid); else OpenNewTab(url); });
+                var bottomAction = mode == LayoutSplitMode.Single
+                    ? MakeDropZone(loc.T("DropNewTab"), "\uE710", (tid, url) => { if (!string.IsNullOrWhiteSpace(tid)) ActivateTab(tid); else OpenNewTab(url); })
+                    : MakeDropZone(loc.T("DropDetachSplit"), "\uE8A7", (tid, url) => DetachTabFromSplit(tid, url));
 
                 Grid.SetRow(leftZone, 0); Grid.SetColumn(leftZone, 0);
                 Grid.SetRow(rightZone, 0); Grid.SetColumn(rightZone, 1);
-                Grid.SetRow(bottomNewTab, 1); Grid.SetColumn(bottomNewTab, 0); Grid.SetColumnSpan(bottomNewTab, 2);
+                Grid.SetRow(bottomAction, 1); Grid.SetColumn(bottomAction, 0); Grid.SetColumnSpan(bottomAction, 2);
 
                 DragDropOverlay.Children.Add(leftZone);
                 DragDropOverlay.Children.Add(rightZone);
-                DragDropOverlay.Children.Add(bottomNewTab);
+                DragDropOverlay.Children.Add(bottomAction);
             }
 
             DragDropOverlay.Visibility = Visibility.Visible;
@@ -1011,7 +1176,10 @@ namespace WebView2_WinUI3_Sample
             AddItem(loc.T("Bookmarks"), "\uE728", () => SetDrawer(SidebarSection.Bookmarks));
             AddItem(loc.T("History"), "\uE81C", () => SetDrawer(SidebarSection.History));
             AddItem(loc.T("Downloads"), "\uE896", () => DownloadsFlyout.ShowAt(DownloadsToolbarBtn));
-            AddItem(loc.T("Notes"), "\uE70B", () => SetDrawer(SidebarSection.Notes));
+            if (App.State.Settings.EnableNotes)
+            {
+                AddItem(loc.T("Notes"), "\uE70B", () => SetDrawer(SidebarSection.Notes));
+            }
             BrowserMainMenuFlyout.Items.Add(new MenuFlyoutSeparator());
             AddItem(loc.T("FindInPage"), "\uE721", OpenFindBar);
             AddItem(loc.T("QuickCommands"), "\uE756", ToggleQuickCommands);

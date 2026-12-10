@@ -130,7 +130,7 @@ namespace WebView2_WinUI3_Sample.Models
         public bool ShowZoomControls { get; set; } = true;
         public bool ShowStatusAdBlockCount { get; set; } = true;
 
-        // Vivaldi-style ordered item layouts
+        // Customizable ordered item layouts
         public List<string> AddressBarOrder { get; set; } = DefaultAddressBarOrder();
         public List<string> StatusBarOrder { get; set; } = DefaultStatusBarOrder();
         public List<string> SidebarRailOrder { get; set; } = DefaultSidebarRailOrder();
@@ -147,7 +147,7 @@ namespace WebView2_WinUI3_Sample.Models
 
         public static List<string> DefaultSidebarRailOrder() => new()
         {
-            "Bookmarks", "History", "Downloads", "Notes"
+            "Bookmarks", "History", "Downloads"
         };
     }
 
@@ -180,13 +180,42 @@ namespace WebView2_WinUI3_Sample.Models
         public string IconTileBackgroundHex { get; set; } = string.Empty;
         public int IconTileOpacityPercent { get; set; } = 0; // 0 = no background on icon buttons
 
-        // Granular Corner Radius settings (separate section)
-        public int CornerRadius { get; set; } = 12; // 0..20
+        // Granular Corner Radius settings (separate per-target radii + 4-corner viewport control)
+        public int CornerRadius { get; set; } = 12; // master / fallback
+        public int TabsCornerRadius { get; set; } = 8;
+        public int OmniboxCornerRadius { get; set; } = 16;
+        public int ButtonsCornerRadius { get; set; } = 10;
+        public int CardsCornerRadius { get; set; } = 12;
+        public int ViewportCornerRadius { get; set; } = 12;
         public bool RoundTabs { get; set; } = true;
         public bool RoundOmnibox { get; set; } = true;
         public bool RoundButtons { get; set; } = true;
         public bool ApplyCornerRadiusToViewport { get; set; } = true;
         public bool RoundPopupsAndCards { get; set; } = true;
+        public bool ViewportRoundTopLeft { get; set; } = true;
+        public bool ViewportRoundTopRight { get; set; } = true;
+        public bool ViewportRoundBottomRight { get; set; } = true;
+        public bool ViewportRoundBottomLeft { get; set; } = true;
+
+        // Auto-hide panels & quick toggle buttons
+        public bool AutoHideBookmarksBar { get; set; } = false;
+        public bool AutoHideSidebarRail { get; set; } = false;
+        public bool AutoHideStatusBar { get; set; } = false;
+        public bool ShowPanelToggleButtons { get; set; } = true;
+
+        // Speed Dial dedicated settings
+        public string SpeedDialTileSize { get; set; } = "Medium"; // Small, Medium, Large
+        public bool SpeedDialShowSearch { get; set; } = true;
+        public bool SpeedDialShowUrls { get; set; } = true;
+        public bool SpeedDialShowWorkspaceLabel { get; set; } = true;
+        public string SpeedDialBackgroundHex { get; set; } = string.Empty;
+
+        // DevTools docking
+        public bool DevToolsDockRight { get; set; } = true;
+        public double DevToolsPaneWidth { get; set; } = 420;
+
+        // Notes disabled per user request
+        public bool EnableNotes { get; set; } = false;
 
         // Bookmarks bar style
         public bool BookmarksBarIconsOnly { get; set; } = false;
@@ -244,12 +273,14 @@ namespace WebView2_WinUI3_Sample.Models
         public string Name { get; set; } = "Main";
         public string AccentHex { get; set; } = "#1A73E8";
         public string IconGlyph { get; set; } = "\uE80F";
+        public bool IsDefault { get; set; } = false;
     }
 
     public class BrowserTabModel
     {
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public string WorkspaceId { get; set; } = "main";
+        public int PaneGroup { get; set; } = 0; // 0 = left/main, 1 = right, 2/3 = grid
         public string Title { get; set; } = "Speed Dial";
         public string Url { get; set; } = "aura://speeddial";
         public bool IsPinned { get; set; }

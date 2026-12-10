@@ -227,7 +227,7 @@ namespace WebView2_WinUI3_Sample.Services
             ["ExtInstallSuccess"] = "Расширение установлено: ",
             ["ExtInstallFailed"] = "Ошибка установки расширения: ",
 
-            // New Vivaldi / StartAllBack / Context Menu / Split / Downloads keys
+            // Context Menu / Split / Downloads / Transparency keys
             ["OpenInSplit"] = "Открыть в Split View",
             ["MoveToWorkspace"] = "Переместить в пространство",
             ["CopyUrl"] = "Копировать адрес",
@@ -242,15 +242,15 @@ namespace WebView2_WinUI3_Sample.Services
             ["ShowTabBar"] = "Показывать панель вкладок",
             ["ShowAddressBar"] = "Показывать адресную панель",
             ["PanelVisibility"] = "Видимость панелей",
-            ["AcrylicClear"] = "Стекло (StartAllBack)",
+            ["AcrylicClear"] = "Стекло (Clear Glass)",
             ["MicaAlt"] = "Mica Alt",
-            ["ThemePresets"] = "Пресеты тем (Vivaldi / StartAllBack)",
+            ["ThemePresets"] = "Пресеты тем",
             ["AdaptToWindows"] = "Адаптация под цвета Windows",
             ["AccentHeaderTabs"] = "Акцентный оттенок шапки и вкладок",
             ["TransparentPanels"] = "Прозрачные панели и тулбары",
             ["PanelOpacity"] = "Непрозрачность панелей",
             ["BlurTint"] = "Тонировка стекла (Blur)",
-            ["ApplyRadiusViewport"] = "Скруглять область страниц и тайлы (Vivaldi)",
+            ["ApplyRadiusViewport"] = "Скруглять область страниц и тайлы",
             ["UiDensity"] = "Плотность интерфейса",
             ["DensityCompact"] = "Компактная",
             ["DensityNormal"] = "Обычная",
@@ -309,7 +309,86 @@ namespace WebView2_WinUI3_Sample.Services
             ["ToggleNotesItem"] = "Заметки в боковой панели",
             ["TabSettingsMenu"] = "Настройки вкладок...",
             ["HideThisPanel"] = "Скрыть эту панель",
-            ["CustomizeThisPanel"] = "Настроить эту панель..."
+            ["CustomizeThisPanel"] = "Настроить эту панель...",
+
+            // Granular Corner Radius & Viewport 4 corners
+            ["TabsRadiusLabel"] = "Радиус вкладок",
+            ["OmniboxRadiusLabel"] = "Радиус строки поиска",
+            ["ButtonsRadiusLabel"] = "Радиус кнопок и иконок",
+            ["PopupsRadiusLabel"] = "Радиус карточек и меню",
+            ["ViewportRadiusLabel"] = "Радиус области страниц и тайлов",
+            ["ViewportCornersWhich"] = "Какие углы области страниц скруглять",
+            ["CornerTopLeft"] = "Верх. левый",
+            ["CornerTopRight"] = "Верх. правый",
+            ["CornerBottomRight"] = "Нижн. правый",
+            ["CornerBottomLeft"] = "Нижн. левый",
+
+            // Speed Dial Settings
+            ["Settings_SpeedDial"] = "Экспресс-панель",
+            ["Settings_SpeedDial_Desc"] = "Размер плиток, отображение поиска, подписей, фона и сброс.",
+            ["SpeedDialTileSize"] = "Размер плиток экспресс-панели",
+            ["SizeSmall"] = "Компактные",
+            ["SizeMedium"] = "Средние",
+            ["SizeLarge"] = "Крупные",
+            ["SpeedDialShowSearch"] = "Показывать строку поиска на экспресс-панели",
+            ["SpeedDialShowUrls"] = "Показывать URL под названиями плиток",
+            ["SpeedDialShowWorkspaceLabel"] = "Показывать заголовок пространства",
+            ["SpeedDialBgColor"] = "Цвет фона экспресс-панели (HEX, пусто = тема)",
+            ["ResetSpeedDialTiles"] = "Восстановить стандартные плитки",
+            ["SpeedDialTilesResetDone"] = "Стандартные плитки экспресс-панели восстановлены",
+
+            // Panel Toggles & Auto-hide
+            ["ShowPanelToggleButtons"] = "Кнопки быстрого скрытия/показа панелей",
+            ["AutoHideBookmarksBar"] = "Автоскрытие панели закладок (по наведению)",
+            ["AutoHideSidebarRail"] = "Автоскрытие боковой панели (по наведению)",
+            ["AutoHideStatusBar"] = "Автоскрытие строки состояния (по наведению)",
+            ["ToggleBookmarksBar"] = "Показать / скрыть панель закладок",
+            ["ToggleSidebarRail"] = "Показать / скрыть боковую панель",
+            ["ToggleStatusBar"] = "Показать / скрыть строку состояния",
+
+            // Workspaces Create / Edit / Reorder
+            ["CreateWorkspaceBtn"] = "Создать пространство",
+            ["EditWorkspace"] = "Редактировать пространство",
+            ["SaveWorkspace"] = "Сохранить",
+            ["CancelEdit"] = "Отмена",
+            ["BaseWorkspaceTag"] = "Основное",
+            ["WorkspaceColor"] = "Цвет иконки",
+            ["MoveWorkspaceUp"] = "Переместить выше",
+            ["MoveWorkspaceDown"] = "Переместить ниже",
+
+            // Split panes & Detach
+            ["DetachFromSplit"] = "Открепить от сплита в отдельную вкладку",
+            ["DropDetachSplit"] = "Открепить от сплита (одиночный режим)",
+            ["MoveToOtherPane"] = "Перенести в другую половину Split",
+
+            // DevTools dock
+            ["DevToolsTitle"] = "Инструменты разработчика",
+            ["UndockDevTools"] = "Открепить в отдельное окно",
+            ["DockDevToolsRight"] = "Закрепить справа",
+            ["CloseDevTools"] = "Закрыть DevTools",
+
+            // Web Page Context Menu
+            ["CtxBack"] = "Назад",
+            ["CtxForward"] = "Вперёд",
+            ["CtxReload"] = "Обновить",
+            ["CtxCut"] = "Вырезать",
+            ["CtxCopy"] = "Копировать",
+            ["CtxPaste"] = "Вставить",
+            ["CtxSelectAll"] = "Выделить всё",
+            ["CtxSearchFor"] = "Найти «{0}»",
+            ["CtxOpenLinkAsUrl"] = "Перейти по адресу",
+            ["CtxOpenLinkNewTab"] = "Открыть ссылку в новой вкладке",
+            ["CtxOpenLinkSplit"] = "Открыть ссылку в Split View",
+            ["CtxCopyLink"] = "Копировать адрес ссылки",
+            ["CtxOpenImageNewTab"] = "Открыть картинку в новой вкладке",
+            ["CtxSaveImageAs"] = "Сохранить картинку...",
+            ["CtxCopyImageUrl"] = "Копировать адрес картинки",
+            ["CtxSavePageAs"] = "Сохранить страницу...",
+            ["CtxPrintPage"] = "Печать...",
+            ["CtxTakeScreenshot"] = "Снимок страницы",
+            ["CtxBookmarkPage"] = "Добавить в закладки",
+            ["CtxViewSource"] = "Просмотр кода страницы",
+            ["CtxInspectElement"] = "Исследовать элемент"
         };
 
         private static readonly Dictionary<string, string> En = new()
@@ -505,7 +584,7 @@ namespace WebView2_WinUI3_Sample.Services
             ["ExtInstallSuccess"] = "Extension installed: ",
             ["ExtInstallFailed"] = "Extension install error: ",
 
-            // New Vivaldi / StartAllBack / Context Menu / Split / Downloads keys
+            // Context Menu / Split / Downloads / Transparency keys
             ["OpenInSplit"] = "Open in Split View",
             ["MoveToWorkspace"] = "Move to Workspace",
             ["CopyUrl"] = "Copy URL",
@@ -520,15 +599,15 @@ namespace WebView2_WinUI3_Sample.Services
             ["ShowTabBar"] = "Show tab bar",
             ["ShowAddressBar"] = "Show address bar",
             ["PanelVisibility"] = "Panel visibility",
-            ["AcrylicClear"] = "Clear Glass (StartAllBack)",
+            ["AcrylicClear"] = "Clear Glass",
             ["MicaAlt"] = "Mica Alt",
-            ["ThemePresets"] = "Theme presets (Vivaldi / StartAllBack)",
+            ["ThemePresets"] = "Theme presets",
             ["AdaptToWindows"] = "Adapt palette to Windows accent",
             ["AccentHeaderTabs"] = "Tint header & tab bar with accent",
             ["TransparentPanels"] = "Transparent glass panels",
             ["PanelOpacity"] = "Panel opacity",
             ["BlurTint"] = "Glass blur tint",
-            ["ApplyRadiusViewport"] = "Round page viewport & split tiles (Vivaldi)",
+            ["ApplyRadiusViewport"] = "Round page viewport & split tiles",
             ["UiDensity"] = "UI density",
             ["DensityCompact"] = "Compact",
             ["DensityNormal"] = "Normal",
@@ -587,7 +666,86 @@ namespace WebView2_WinUI3_Sample.Services
             ["ToggleNotesItem"] = "Notes on sidebar",
             ["TabSettingsMenu"] = "Tab settings...",
             ["HideThisPanel"] = "Hide this panel",
-            ["CustomizeThisPanel"] = "Customize this panel..."
+            ["CustomizeThisPanel"] = "Customize this panel...",
+
+            // Granular Corner Radius & Viewport 4 corners
+            ["TabsRadiusLabel"] = "Tabs corner radius",
+            ["OmniboxRadiusLabel"] = "Address bar corner radius",
+            ["ButtonsRadiusLabel"] = "Buttons & icons corner radius",
+            ["PopupsRadiusLabel"] = "Cards & menus corner radius",
+            ["ViewportRadiusLabel"] = "Page viewport & tiles corner radius",
+            ["ViewportCornersWhich"] = "Which page viewport corners to round",
+            ["CornerTopLeft"] = "Top-left",
+            ["CornerTopRight"] = "Top-right",
+            ["CornerBottomRight"] = "Bottom-right",
+            ["CornerBottomLeft"] = "Bottom-left",
+
+            // Speed Dial Settings
+            ["Settings_SpeedDial"] = "Speed Dial",
+            ["Settings_SpeedDial_Desc"] = "Tile size, search box visibility, labels, background, and defaults.",
+            ["SpeedDialTileSize"] = "Speed Dial tile size",
+            ["SizeSmall"] = "Compact",
+            ["SizeMedium"] = "Medium",
+            ["SizeLarge"] = "Large",
+            ["SpeedDialShowSearch"] = "Show search bar on Speed Dial",
+            ["SpeedDialShowUrls"] = "Show URL under tile titles",
+            ["SpeedDialShowWorkspaceLabel"] = "Show workspace header",
+            ["SpeedDialBgColor"] = "Speed Dial background color (HEX, empty = theme)",
+            ["ResetSpeedDialTiles"] = "Restore default tiles",
+            ["SpeedDialTilesResetDone"] = "Default Speed Dial tiles restored",
+
+            // Panel Toggles & Auto-hide
+            ["ShowPanelToggleButtons"] = "Quick panel show/hide toggle buttons",
+            ["AutoHideBookmarksBar"] = "Auto-hide bookmarks bar (show on hover)",
+            ["AutoHideSidebarRail"] = "Auto-hide sidebar rail (show on hover)",
+            ["AutoHideStatusBar"] = "Auto-hide status bar (show on hover)",
+            ["ToggleBookmarksBar"] = "Show / hide bookmarks bar",
+            ["ToggleSidebarRail"] = "Show / hide sidebar rail",
+            ["ToggleStatusBar"] = "Show / hide status bar",
+
+            // Workspaces Create / Edit / Reorder
+            ["CreateWorkspaceBtn"] = "Create workspace",
+            ["EditWorkspace"] = "Edit workspace",
+            ["SaveWorkspace"] = "Save",
+            ["CancelEdit"] = "Cancel",
+            ["BaseWorkspaceTag"] = "Main",
+            ["WorkspaceColor"] = "Icon color",
+            ["MoveWorkspaceUp"] = "Move up",
+            ["MoveWorkspaceDown"] = "Move down",
+
+            // Split panes & Detach
+            ["DetachFromSplit"] = "Detach from Split into single tab",
+            ["DropDetachSplit"] = "Detach from Split (single view)",
+            ["MoveToOtherPane"] = "Move to other Split pane",
+
+            // DevTools dock
+            ["DevToolsTitle"] = "Developer Tools",
+            ["UndockDevTools"] = "Undock into separate window",
+            ["DockDevToolsRight"] = "Dock to right side",
+            ["CloseDevTools"] = "Close DevTools",
+
+            // Web Page Context Menu
+            ["CtxBack"] = "Back",
+            ["CtxForward"] = "Forward",
+            ["CtxReload"] = "Reload",
+            ["CtxCut"] = "Cut",
+            ["CtxCopy"] = "Copy",
+            ["CtxPaste"] = "Paste",
+            ["CtxSelectAll"] = "Select all",
+            ["CtxSearchFor"] = "Search for \"{0}\"",
+            ["CtxOpenLinkAsUrl"] = "Go to URL",
+            ["CtxOpenLinkNewTab"] = "Open link in new tab",
+            ["CtxOpenLinkSplit"] = "Open link in Split View",
+            ["CtxCopyLink"] = "Copy link address",
+            ["CtxOpenImageNewTab"] = "Open image in new tab",
+            ["CtxSaveImageAs"] = "Save image as...",
+            ["CtxCopyImageUrl"] = "Copy image address",
+            ["CtxSavePageAs"] = "Save page as...",
+            ["CtxPrintPage"] = "Print...",
+            ["CtxTakeScreenshot"] = "Capture screenshot",
+            ["CtxBookmarkPage"] = "Bookmark this page",
+            ["CtxViewSource"] = "View page source",
+            ["CtxInspectElement"] = "Inspect element"
         };
     }
 }

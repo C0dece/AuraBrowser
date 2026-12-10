@@ -68,6 +68,28 @@ namespace WebView2_WinUI3_Sample.Services
                 {
                     ws.IconGlyph = ws.Id == "work" ? "\uE821" : (ws.Id == "dev" ? "\uE943" : "\uE80F");
                 }
+                if (ws.Id == "main")
+                {
+                    ws.IsDefault = true;
+                }
+            }
+            // Ensure default/main workspace is always first and non-deletable
+            var defaultIdx = Session.Workspaces.FindIndex(w => w.IsDefault || w.Id == "main");
+            if (defaultIdx > 0)
+            {
+                var def = Session.Workspaces[defaultIdx];
+                def.IsDefault = true;
+                Session.Workspaces.RemoveAt(defaultIdx);
+                Session.Workspaces.Insert(0, def);
+            }
+            else if (defaultIdx == 0)
+            {
+                Session.Workspaces[0].IsDefault = true;
+            }
+            // Remove Notes from sidebar rail order if Notes are disabled
+            if (!Settings.EnableNotes)
+            {
+                Settings.Toolbar.SidebarRailOrder.RemoveAll(x => x == "Notes");
             }
             if (string.IsNullOrEmpty(Session.ActiveWorkspaceId) || Session.Workspaces.All(w => w.Id != Session.ActiveWorkspaceId))
             {
@@ -252,6 +274,14 @@ namespace WebView2_WinUI3_Sample.Services
         public void RemoveSpeedDialTile(string id)
         {
             SpeedDialTiles.RemoveAll(t => t.Id == id);
+            Persistence.Save("speeddial.json", SpeedDialTiles);
+            SpeedDialChanged?.Invoke();
+        }
+
+        public void ResetSpeedDialDefaults()
+        {
+            SpeedDialTiles.Clear();
+            SpeedDialTiles.AddRange(PersistenceService.CreateDefaultSpeedDial());
             Persistence.Save("speeddial.json", SpeedDialTiles);
             SpeedDialChanged?.Invoke();
         }
