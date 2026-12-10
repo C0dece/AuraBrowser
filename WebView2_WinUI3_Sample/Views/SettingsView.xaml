@@ -190,12 +190,16 @@
                                 <TextBlock x:Name="TransparentPanelsLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
                                 <ToggleSwitch x:Name="TransparentPanelsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
                             </Grid>
+                            <Grid>
+                                <TextBlock x:Name="TransparentOmniboxLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <ToggleSwitch x:Name="TransparentOmniboxToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
+                            </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
-                            <!-- Panel Opacity & Blur Tint Sliders -->
+                            <!-- Panel Opacity, Blur Tint & Blur Intensity Sliders -->
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="220" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="48" />
                                 </Grid.ColumnDefinitions>
@@ -205,7 +209,7 @@
                             </Grid>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="210" />
+                                    <ColumnDefinition Width="220" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="48" />
                                 </Grid.ColumnDefinitions>
@@ -213,6 +217,32 @@
                                 <Slider x:Name="BlurTintSlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
                                 <TextBlock x:Name="BlurTintValueText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
                             </Grid>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="48" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="BlurIntensityLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <Slider x:Name="BlurIntensitySlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <TextBlock x:Name="BlurIntensityValueText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            </Grid>
+                            <TextBox x:Name="GlassTintBox" PlaceholderText="#101826" LostFocus="CustomColorBox_LostFocus" />
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+
+                            <!-- Icon Button Background / Chip Customization -->
+                            <TextBlock x:Name="IconTileGroupLabel" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="48" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="IconTileOpacityLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" TextWrapping="Wrap" />
+                                <Slider x:Name="IconTileOpacitySlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <TextBlock x:Name="IconTileOpacityValueText" Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            </Grid>
+                            <TextBox x:Name="IconTileColorBox" PlaceholderText="#272A31" LostFocus="CustomColorBox_LostFocus" />
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
                             <!-- Accent Color -->
@@ -226,29 +256,6 @@
                                     <Button Tag="#D93025" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#D93025" BorderThickness="2" />
                                     <Button Tag="#137333" Click="AccentBtn_Click" Width="28" Height="28" CornerRadius="8" Padding="0" Background="#137333" BorderThickness="2" />
                                 </StackPanel>
-                            </Grid>
-                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
-
-                            <!-- Corner Radius (Vivaldi-style Slider + Quick Presets + Viewport Rounding) -->
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="180" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock x:Name="CornerRadiusLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <Slider x:Name="CornerRadiusSlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
-                                <StackPanel x:Name="CornerRadiusPanel" Grid.Column="2" Orientation="Horizontal" Spacing="4">
-                                    <Button Tag="0" Click="RadiusBtn_Click" Content="0" CornerRadius="4" Padding="8,4" />
-                                    <Button Tag="6" Click="RadiusBtn_Click" Content="6" CornerRadius="6" Padding="8,4" />
-                                    <Button Tag="12" Click="RadiusBtn_Click" Content="12" CornerRadius="8" Padding="8,4" />
-                                    <Button Tag="18" Click="RadiusBtn_Click" Content="18" CornerRadius="10" Padding="8,4" />
-                                    <TextBlock x:Name="CornerRadiusValueText" VerticalAlignment="Center" Margin="6,0,0,0" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
-                                </StackPanel>
-                            </Grid>
-                            <Grid>
-                                <TextBlock x:Name="ApplyRadiusViewportLabel" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource AuraOnSurfaceBrush}" />
-                                <ToggleSwitch x:Name="ApplyRadiusViewportToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" />
                             </Grid>
                             <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
 
@@ -271,6 +278,35 @@
                                 <TextBox x:Name="CustomTextBox" Grid.Row="1" Grid.Column="0" PlaceholderText="#E0E2EC" LostFocus="CustomColorBox_LostFocus" />
                                 <TextBox x:Name="CustomHighlightBox" Grid.Row="1" Grid.Column="1" PlaceholderText="#ADC7FF" LostFocus="CustomColorBox_LostFocus" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Card 3: Separate Corner Radius Section with granular per-area switches -->
+                    <Border x:Name="CardAppearanceRadius" Background="{StaticResource AuraSurfaceLowBrush}" BorderBrush="{StaticResource AuraOutlineVariantBrush}" BorderThickness="1" CornerRadius="{StaticResource AuraCardCornerRadius}" Padding="20">
+                        <StackPanel Spacing="12">
+                            <TextBlock x:Name="CornerRadiusSectionTitle" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource AuraPrimaryBrush}" />
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CornerRadiusLabel" VerticalAlignment="Center" FontSize="14" Foreground="{StaticResource AuraOnSurfaceBrush}" />
+                                <Slider x:Name="CornerRadiusSlider" Grid.Column="1" ValueChanged="AppearanceSlider_ValueChanged" VerticalAlignment="Center" />
+                                <StackPanel x:Name="CornerRadiusPanel" Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                                    <Button Tag="0" Click="RadiusBtn_Click" Content="0" CornerRadius="4" Padding="8,4" />
+                                    <Button Tag="6" Click="RadiusBtn_Click" Content="6" CornerRadius="6" Padding="8,4" />
+                                    <Button Tag="12" Click="RadiusBtn_Click" Content="12" CornerRadius="8" Padding="8,4" />
+                                    <Button Tag="18" Click="RadiusBtn_Click" Content="18" CornerRadius="10" Padding="8,4" />
+                                    <TextBlock x:Name="CornerRadiusValueText" VerticalAlignment="Center" Margin="6,0,0,0" FontFamily="Consolas" FontSize="12" Foreground="{StaticResource AuraPrimaryBrush}" />
+                                </StackPanel>
+                            </Grid>
+                            <Rectangle Height="1" Fill="{StaticResource AuraOutlineVariantBrush}" />
+                            <Grid><TextBlock x:Name="RoundTabsLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="RoundTabsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" /></Grid>
+                            <Grid><TextBlock x:Name="RoundOmniboxLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="RoundOmniboxToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" /></Grid>
+                            <Grid><TextBlock x:Name="RoundButtonsLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="RoundButtonsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" /></Grid>
+                            <Grid><TextBlock x:Name="ApplyRadiusViewportLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="ApplyRadiusViewportToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" /></Grid>
+                            <Grid><TextBlock x:Name="RoundPopupsLabel" VerticalAlignment="Center" FontSize="13" /><ToggleSwitch x:Name="RoundPopupsToggle" HorizontalAlignment="Right" MinWidth="0" Toggled="SettingToggle_Toggled" OnContent="" OffContent="" /></Grid>
                         </StackPanel>
                     </Border>
                 </StackPanel>

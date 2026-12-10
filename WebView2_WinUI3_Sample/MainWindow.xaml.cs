@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.UI;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -72,6 +73,10 @@ namespace WebView2_WinUI3_Sample
 
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBarDragArea);
+            Activated += (_, _) => UpdateTitleBarPassthroughRegions();
+            TitleBarGrid.Loaded += (_, _) => UpdateTitleBarPassthroughRegions();
+            TitleBarGrid.SizeChanged += (_, _) => UpdateTitleBarPassthroughRegions();
+            TopTabsContainerGrid.SizeChanged += (_, _) => UpdateTitleBarPassthroughRegions();
 
             App.State.SettingsChanged += OnSettingsChanged;
             App.State.Loc.LanguageChanged += OnLanguageChanged;
@@ -280,18 +285,19 @@ namespace WebView2_WinUI3_Sample
         private void ApplyCornerRadiusAndDensityToShell(BrowserSettings s)
         {
             int r = Math.Clamp(s.CornerRadius, 0, 20);
-            int btnR = r == 0 ? 0 : Math.Min(15, Math.Max(4, r));
-            int tabR = r == 0 ? 0 : Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.75)));
-            int omniR = r == 0 ? 0 : Math.Min(18, Math.Max(4, r + 4));
+            int btnR = s.RoundButtons ? (r == 0 ? 0 : Math.Min(15, Math.Max(4, r))) : 0;
+            int tabR = s.RoundTabs ? (r == 0 ? 0 : Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.75)))) : 0;
+            int omniR = s.RoundOmnibox ? (r == 0 ? 0 : Math.Min(18, Math.Max(4, r + 4))) : 0;
+            int cardR = s.RoundPopupsAndCards ? r : 0;
 
             var btnCorner = new CornerRadius(btnR);
-            var cardCorner = new CornerRadius(r);
+            var cardCorner = new CornerRadius(cardR);
 
             OmniboxBorder.CornerRadius = new CornerRadius(omniR);
-            SearchEnginePillBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(12, Math.Max(4, r)));
+            SearchEnginePillBtn.CornerRadius = new CornerRadius(s.RoundOmnibox && r > 0 ? Math.Min(12, Math.Max(4, r)) : 0);
             SiteInfoBtn.CornerRadius = btnCorner;
             BookmarkStarBtn.CornerRadius = btnCorner;
-            OmniboxZoomBtn.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(11, r));
+            OmniboxZoomBtn.CornerRadius = new CornerRadius(s.RoundOmnibox && r > 0 ? Math.Min(11, r) : 0);
 
             BackBtn.CornerRadius = btnCorner;
             ForwardBtn.CornerRadius = btnCorner;
@@ -306,18 +312,18 @@ namespace WebView2_WinUI3_Sample
             NewTabTopBtn.CornerRadius = new CornerRadius(tabR);
             NewTabLeftBtn.CornerRadius = new CornerRadius(tabR);
 
-            RailBookmarksBtn.CornerRadius = new CornerRadius(tabR);
-            RailHistoryBtn.CornerRadius = new CornerRadius(tabR);
-            RailDownloadsBtn.CornerRadius = new CornerRadius(tabR);
-            RailNotesBtn.CornerRadius = new CornerRadius(tabR);
-            RailExtensionsBtn.CornerRadius = new CornerRadius(tabR);
-            RailSettingsBtn.CornerRadius = new CornerRadius(tabR);
+            RailBookmarksBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailHistoryBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailDownloadsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailNotesBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailExtensionsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
+            RailSettingsBtn.CornerRadius = new CornerRadius(btnR > 0 ? Math.Min(10, btnR) : 0);
 
             FindBar.CornerRadius = cardCorner;
             QuickCommandsOverlay.CornerRadius = cardCorner;
             ExtensionPopupOverlay.CornerRadius = cardCorner;
             OmniboxPopupBorder.CornerRadius = cardCorner;
-            WebStoreInstallBanner.CornerRadius = new CornerRadius(omniR);
+            WebStoreInstallBanner.CornerRadius = new CornerRadius(s.RoundPopupsAndCards ? Math.Min(18, r + 4) : 0);
 
             // Vivaldi-style rounded page viewport container
             if (s.ApplyCornerRadiusToViewport && r > 0)
@@ -348,6 +354,38 @@ namespace WebView2_WinUI3_Sample
             OmniboxBorder.Height = s.UiDensity == UiDensityOption.Compact ? 28 : 32;
 
             UpdatePaneHighlightBorders();
+            UpdateTitleBarPassthroughRegions();
+        }
+
+        private void UpdateTitleBarPassthroughRegions()
+        {
+            try
+            {
+                if (TitleBarGrid.XamlRoot == null || TitleBarGrid.ActualWidth <= 0) return;
+                double scale = TitleBarGrid.XamlRoot.RasterizationScale;
+                var nonClient = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+
+                var rects = new List<RectInt32>();
+                void AddElementRect(FrameworkElement el)
+                {
+                    if (el.Visibility != Visibility.Visible || el.ActualWidth <= 0 || el.ActualHeight <= 0) return;
+                    var pt = el.TransformToVisual(null).TransformPoint(new Point(0, 0));
+                    rects.Add(new RectInt32(
+                        (int)Math.Floor(pt.X * scale),
+                        (int)Math.Floor(pt.Y * scale),
+                        (int)Math.Ceiling(el.ActualWidth * scale),
+                        (int)Math.Ceiling(el.ActualHeight * scale)));
+                }
+
+                AddElementRect(TabSearchBtn);
+                AddElementRect(WorkspaceBtn);
+                AddElementRect(TopTabsContainerGrid);
+
+                nonClient.SetRegionRects(NonClientRegionKind.Passthrough, rects.ToArray());
+            }
+            catch
+            {
+            }
         }
 
         private void RebuildToolbarsFromConfig()
@@ -492,86 +530,154 @@ namespace WebView2_WinUI3_Sample
                 field = new Button
                 {
                     Content = new FontIcon { Glyph = glyph, FontSize = 13 },
+                    Style = (Style)Application.Current.Resources["AuraIconBtnStyle"],
                     Width = 30,
-                    Height = 30,
-                    Padding = new Thickness(0),
-                    Background = new SolidColorBrush(Colors.Transparent),
-                    BorderThickness = new Thickness(0)
+                    Height = 30
                 };
                 field.Click += (_, _) => onClick();
             }
             field.Foreground = fg;
-            int r = App.State.Settings.CornerRadius;
-            field.CornerRadius = new CornerRadius(r == 0 ? 0 : Math.Min(15, Math.Max(4, r)));
+            var s = App.State.Settings;
+            field.CornerRadius = new CornerRadius(s.RoundButtons && s.CornerRadius > 0 ? Math.Min(15, Math.Max(4, s.CornerRadius)) : 0);
             SetBtnTooltip(field, tooltip);
             return field;
         }
 
         private void AttachPanelContextMenus()
         {
-            MenuFlyout BuildPanelFlyout(string panelId)
+            void AddToggle(MenuFlyout menu, string text, Func<bool> getVal, Action<bool> setVal)
             {
-                var loc = App.State.Loc;
-                var menu = new MenuFlyout();
-
-                void AddToggle(string text, Func<bool> getVal, Action<bool> setVal)
+                var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = getVal() };
+                item.Click += (_, _) =>
                 {
-                    var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = getVal() };
-                    item.Click += (_, _) =>
-                    {
-                        setVal(!getVal());
-                        App.State.SaveSettings();
-                    };
-                    menu.Items.Add(item);
-                }
+                    setVal(!getVal());
+                    App.State.SaveSettings();
+                };
+                menu.Items.Add(item);
+            }
 
+            void AddAction(MenuFlyout menu, string text, string glyph, Action onClick)
+            {
+                var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+                item.Click += (_, _) => onClick();
+                menu.Items.Add(item);
+            }
+
+            // 1. Tab Bar Context Menu (ONLY tab bar options!)
+            MenuFlyout BuildTabBarMenu()
+            {
+                var menu = new MenuFlyout();
                 menu.Opening += (_, _) =>
                 {
                     menu.Items.Clear();
-                    var tb = App.State.Settings.Toolbar;
+                    var loc = App.State.Loc;
+                    var s = App.State.Settings;
 
-                    AddToggle(loc.T("ShowTabBar"), () => tb.ShowTabBar, v => tb.ShowTabBar = v);
-                    AddToggle(loc.T("ShowAddressBar"), () => tb.ShowAddressBar, v => tb.ShowAddressBar = v);
-                    AddToggle(loc.T("ShowBookmarksBar"), () => tb.ShowBookmarksBar, v => tb.ShowBookmarksBar = v);
-                    AddToggle(loc.T("ShowSidebarRail"), () => tb.ShowSidebarRail, v => tb.ShowSidebarRail = v);
-                    AddToggle(loc.T("ShowStatusBar"), () => tb.ShowStatusBar, v => tb.ShowStatusBar = v);
+                    AddAction(menu, loc.T("NewTab"), "\uE710", () => OpenNewTab("aura://speeddial"));
+                    if (_closedTabsHistory.Count > 0)
+                    {
+                        AddAction(menu, loc.T("ReopenClosedTab"), "\uE7A7", ReopenClosedTab);
+                    }
+                    menu.Items.Add(new MenuFlyoutSeparator());
 
                     var posSub = new MenuFlyoutSubItem { Text = loc.T("TabBarPosition") };
                     foreach (var pos in new[] { TabBarPositionOption.Top, TabBarPositionOption.Left, TabBarPositionOption.Bottom })
                     {
-                        var pi = new ToggleMenuFlyoutItem
-                        {
-                            Text = loc.T(pos.ToString()),
-                            IsChecked = App.State.Settings.TabBarPosition == pos
-                        };
-                        pi.Click += (_, _) =>
-                        {
-                            App.State.Settings.TabBarPosition = pos;
-                            App.State.SaveSettings();
-                        };
+                        var pi = new ToggleMenuFlyoutItem { Text = loc.T(pos.ToString()), IsChecked = s.TabBarPosition == pos };
+                        pi.Click += (_, _) => { s.TabBarPosition = pos; App.State.SaveSettings(); };
                         posSub.Items.Add(pi);
                     }
-                    menu.Items.Add(new MenuFlyoutSeparator());
                     menu.Items.Add(posSub);
 
-                    var editItem = new MenuFlyoutItem
-                    {
-                        Text = loc.T("EditToolbar"),
-                        Icon = new FontIcon { Glyph = "\uE70F" }
-                    };
-                    editItem.Click += (_, _) => OpenNewTab($"aura://settings#toolbar:{panelId}");
+                    AddToggle(menu, loc.T("CompactTabs"), () => s.CompactTabs, v => s.CompactTabs = v);
+                    AddToggle(menu, loc.T("EnableWorkspaces"), () => s.EnableWorkspacesInTabStrip, v => s.EnableWorkspacesInTabStrip = v);
                     menu.Items.Add(new MenuFlyoutSeparator());
-                    menu.Items.Add(editItem);
+                    AddAction(menu, loc.T("TabSettingsMenu"), "\uE713", () => OpenNewTab("aura://settings#tabs"));
                 };
-
                 return menu;
             }
 
-            TitleBarGrid.ContextFlyout = BuildPanelFlyout("tabbar");
-            AddressToolbarGrid.ContextFlyout = BuildPanelFlyout("address");
-            BookmarksBar.ContextFlyout = BuildPanelFlyout("bookmarks");
-            SidebarRail.ContextFlyout = BuildPanelFlyout("sidebar");
-            StatusBarGrid.ContextFlyout = BuildPanelFlyout("status");
+            // 2. Address Bar Context Menu (ONLY address bar options!)
+            var addressMenu = new MenuFlyout();
+            addressMenu.Opening += (_, _) =>
+            {
+                addressMenu.Items.Clear();
+                var loc = App.State.Loc;
+                var s = App.State.Settings;
+                var tb = s.Toolbar;
+
+                AddToggle(addressMenu, loc.T("ShowBackForwardMenu"), () => tb.ShowBackForward, v => tb.ShowBackForward = v);
+                AddToggle(addressMenu, loc.T("ShowHomeMenu"), () => tb.ShowHomeButton, v => tb.ShowHomeButton = v);
+                AddToggle(addressMenu, loc.T("ShowDownloadsMenu"), () => tb.ShowDownloadsButton, v => tb.ShowDownloadsButton = v);
+                AddToggle(addressMenu, loc.T("SearchPickerOmnibox"), () => s.ShowSearchEnginePickerInOmnibox, v => s.ShowSearchEnginePickerInOmnibox = v);
+                AddToggle(addressMenu, loc.T("TransparentOmnibox"), () => s.TransparentOmnibox, v => s.TransparentOmnibox = v);
+                AddToggle(addressMenu, loc.T("ShowBookmarksBar"), () => tb.ShowBookmarksBar, v => tb.ShowBookmarksBar = v);
+                addressMenu.Items.Add(new MenuFlyoutSeparator());
+                AddAction(addressMenu, loc.T("CustomizeThisPanel"), "\uE70F", () => OpenNewTab("aura://settings#toolbar:address"));
+            };
+
+            // 3. Bookmarks Bar Context Menu (ONLY bookmarks bar options!)
+            var bookmarksMenu = new MenuFlyout();
+            bookmarksMenu.Opening += (_, _) =>
+            {
+                bookmarksMenu.Items.Clear();
+                var loc = App.State.Loc;
+                var s = App.State.Settings;
+
+                AddAction(bookmarksMenu, loc.T("BookmarkCurrentPage"), "\uE734", () =>
+                {
+                    var tab = GetActiveTab();
+                    if (tab != null) App.State.ToggleBookmark(tab.Title, tab.Url);
+                });
+                AddToggle(bookmarksMenu, loc.T("BookmarksIconsOnly"), () => s.BookmarksBarIconsOnly, v => s.BookmarksBarIconsOnly = v);
+                AddAction(bookmarksMenu, loc.T("ShowBookmarksSidePanel"), "\uE728", () => SetDrawer(SidebarSection.Bookmarks));
+                bookmarksMenu.Items.Add(new MenuFlyoutSeparator());
+                AddAction(bookmarksMenu, loc.T("HideThisPanel"), "\uED1A", () => { s.Toolbar.ShowBookmarksBar = false; App.State.SaveSettings(); });
+            };
+
+            // 4. Sidebar Rail Context Menu (ONLY sidebar options!)
+            var sidebarMenu = new MenuFlyout();
+            sidebarMenu.Opening += (_, _) =>
+            {
+                sidebarMenu.Items.Clear();
+                var loc = App.State.Loc;
+                var s = App.State.Settings;
+                var tb = s.Toolbar;
+
+                AddToggle(sidebarMenu, loc.T("ToggleBookmarksItem"), () => tb.ShowSidebarBookmarks, v => tb.ShowSidebarBookmarks = v);
+                AddToggle(sidebarMenu, loc.T("ToggleHistoryItem"), () => tb.ShowSidebarHistory, v => tb.ShowSidebarHistory = v);
+                AddToggle(sidebarMenu, loc.T("ToggleDownloadsItem"), () => tb.ShowSidebarDownloads, v => tb.ShowSidebarDownloads = v);
+                AddToggle(sidebarMenu, loc.T("ToggleNotesItem"), () => tb.ShowSidebarNotes, v => tb.ShowSidebarNotes = v);
+                AddToggle(sidebarMenu, loc.T("IconTileOpacity"), () => s.IconTileOpacityPercent > 0, v => s.IconTileOpacityPercent = v ? 35 : 0);
+                sidebarMenu.Items.Add(new MenuFlyoutSeparator());
+                AddAction(sidebarMenu, loc.T("CustomizeThisPanel"), "\uE70F", () => OpenNewTab("aura://settings#toolbar:sidebar"));
+                AddAction(sidebarMenu, loc.T("HideThisPanel"), "\uED1A", () => { tb.ShowSidebarRail = false; App.State.SaveSettings(); });
+            };
+
+            // 5. Status Bar Context Menu (ONLY status bar options!)
+            var statusMenu = new MenuFlyout();
+            statusMenu.Opening += (_, _) =>
+            {
+                statusMenu.Items.Clear();
+                var loc = App.State.Loc;
+                var tb = App.State.Settings.Toolbar;
+
+                AddToggle(statusMenu, loc.T("ShowPageTiling"), () => tb.ShowPageTiling, v => tb.ShowPageTiling = v);
+                AddToggle(statusMenu, loc.T("ShowScreenshotBtn"), () => tb.ShowScreenshotButton, v => tb.ShowScreenshotButton = v);
+                AddToggle(statusMenu, loc.T("ShowZoomControls"), () => tb.ShowZoomControls, v => tb.ShowZoomControls = v);
+                AddToggle(statusMenu, loc.T("StatusAdBlock"), () => tb.ShowStatusAdBlockCount, v => tb.ShowStatusAdBlockCount = v);
+                statusMenu.Items.Add(new MenuFlyoutSeparator());
+                AddAction(statusMenu, loc.T("CustomizeThisPanel"), "\uE70F", () => OpenNewTab("aura://settings#toolbar:status"));
+                AddAction(statusMenu, loc.T("HideThisPanel"), "\uED1A", () => { tb.ShowStatusBar = false; App.State.SaveSettings(); });
+            };
+
+            TitleBarGrid.ContextFlyout = BuildTabBarMenu();
+            LeftTabsRail.ContextFlyout = BuildTabBarMenu();
+            BottomTabsBar.ContextFlyout = BuildTabBarMenu();
+            AddressToolbarGrid.ContextFlyout = addressMenu;
+            BookmarksBar.ContextFlyout = bookmarksMenu;
+            SidebarRail.ContextFlyout = sidebarMenu;
+            StatusBarGrid.ContextFlyout = statusMenu;
         }
 
         private void ApplyLocalizedTexts()

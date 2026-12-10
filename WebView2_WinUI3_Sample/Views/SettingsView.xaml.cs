@@ -45,9 +45,13 @@ namespace WebView2_WinUI3_Sample.Views
             _isLoadingUi = true;
             this.InitializeComponent();
             PanelOpacitySlider.Maximum = 100;
-            PanelOpacitySlider.Minimum = 30;
+            PanelOpacitySlider.Minimum = 0;
             BlurTintSlider.Maximum = 100;
             BlurTintSlider.Minimum = 0;
+            BlurIntensitySlider.Maximum = 100;
+            BlurIntensitySlider.Minimum = 0;
+            IconTileOpacitySlider.Maximum = 100;
+            IconTileOpacitySlider.Minimum = 0;
             CornerRadiusSlider.Maximum = 20;
             CornerRadiusSlider.Minimum = 0;
             UpdateProgressBar.Maximum = 100;
@@ -67,6 +71,12 @@ namespace WebView2_WinUI3_Sample.Views
         {
             _activeCategory = Math.Clamp(index, 0, 6);
             UpdateCategoryVisibility();
+        }
+
+        public void SelectToolbarPanel(string panel)
+        {
+            _editingPanel = panel is "status" or "sidebar" ? panel : "address";
+            RefreshToolbarEditor();
         }
 
         public void Refresh()
@@ -114,11 +124,23 @@ namespace WebView2_WinUI3_Sample.Views
                 AdaptWindowsLabel.Text = loc.T("AdaptToWindows");
                 AccentHeaderLabel.Text = loc.T("AccentHeaderTabs");
                 TransparentPanelsLabel.Text = loc.T("TransparentPanels");
+                TransparentOmniboxLabel.Text = loc.T("TransparentOmnibox");
                 PanelOpacityLabel.Text = loc.T("PanelOpacity");
                 BlurTintLabel.Text = loc.T("BlurTint");
+                BlurIntensityLabel.Text = loc.T("BlurIntensity");
+                GlassTintBox.Header = loc.T("GlassTintColor");
+                IconTileGroupLabel.Text = loc.T("IconTileGroup");
+                IconTileOpacityLabel.Text = loc.T("IconTileOpacity");
+                IconTileColorBox.Header = loc.T("IconTileColor");
                 AccentColorLabel.Text = loc.T("AccentColor");
+
+                CornerRadiusSectionTitle.Text = loc.T("CornerRadiusSection");
                 CornerRadiusLabel.Text = loc.T("CornerRadius");
+                RoundTabsLabel.Text = loc.T("RoundTabsLabel");
+                RoundOmniboxLabel.Text = loc.T("RoundOmniboxLabel");
+                RoundButtonsLabel.Text = loc.T("RoundButtonsLabel");
                 ApplyRadiusViewportLabel.Text = loc.T("ApplyRadiusViewport");
+                RoundPopupsLabel.Text = loc.T("RoundPopupsLabel");
 
                 CustomColorsTitleText.Text = loc.T("CustomThemeColors");
                 ClearCustomColorsBtn.Content = loc.T("ClearCustomColors");
@@ -131,13 +153,25 @@ namespace WebView2_WinUI3_Sample.Views
                 AdaptWindowsToggle.IsOn = s.AdaptToWindowsColors;
                 AccentHeaderToggle.IsOn = s.AccentActiveTabAndHeader;
                 TransparentPanelsToggle.IsOn = s.TransparentPanels;
-                PanelOpacitySlider.Value = Math.Clamp(s.PanelOpacityPercent, 30, 100);
+                TransparentOmniboxToggle.IsOn = s.TransparentOmnibox;
+                PanelOpacitySlider.Value = Math.Clamp(s.PanelOpacityPercent, 0, 100);
                 PanelOpacityValueText.Text = $"{s.PanelOpacityPercent}%";
                 BlurTintSlider.Value = Math.Clamp(s.BlurTintPercent, 0, 100);
                 BlurTintValueText.Text = $"{s.BlurTintPercent}%";
+                BlurIntensitySlider.Value = Math.Clamp(s.BlurIntensityPercent, 0, 100);
+                BlurIntensityValueText.Text = $"{s.BlurIntensityPercent}%";
+                GlassTintBox.Text = s.GlassTintColorHex;
+                IconTileOpacitySlider.Value = Math.Clamp(s.IconTileOpacityPercent, 0, 100);
+                IconTileOpacityValueText.Text = $"{s.IconTileOpacityPercent}%";
+                IconTileColorBox.Text = s.IconTileBackgroundHex;
+
                 CornerRadiusSlider.Value = Math.Clamp(s.CornerRadius, 0, 20);
                 CornerRadiusValueText.Text = $"{s.CornerRadius}px";
+                RoundTabsToggle.IsOn = s.RoundTabs;
+                RoundOmniboxToggle.IsOn = s.RoundOmnibox;
+                RoundButtonsToggle.IsOn = s.RoundButtons;
                 ApplyRadiusViewportToggle.IsOn = s.ApplyCornerRadiusToViewport;
+                RoundPopupsToggle.IsOn = s.RoundPopupsAndCards;
 
                 CustomBgBox.Text = s.CustomBackgroundHex;
                 CustomSurfaceBox.Text = s.CustomSurfaceHex;
@@ -528,9 +562,10 @@ namespace WebView2_WinUI3_Sample.Views
                 StyleOptionBtn(btn, isSel);
             }
 
-            var cardCorner = new CornerRadius(Math.Clamp(s.CornerRadius, 0, 20));
+            var cardCorner = new CornerRadius(s.RoundPopupsAndCards ? Math.Clamp(s.CornerRadius, 0, 20) : 0);
             CardAppearanceBase.CornerRadius = cardCorner;
             CardAppearanceGlass.CornerRadius = cardCorner;
+            CardAppearanceRadius.CornerRadius = cardCorner;
         }
 
         private static void StyleOptionBtn(Button btn, bool active)
@@ -645,9 +680,13 @@ namespace WebView2_WinUI3_Sample.Views
             var s = App.State.Settings;
             s.PanelOpacityPercent = (int)Math.Round(PanelOpacitySlider.Value);
             s.BlurTintPercent = (int)Math.Round(BlurTintSlider.Value);
+            s.BlurIntensityPercent = (int)Math.Round(BlurIntensitySlider.Value);
+            s.IconTileOpacityPercent = (int)Math.Round(IconTileOpacitySlider.Value);
             s.CornerRadius = (int)Math.Round(CornerRadiusSlider.Value);
             PanelOpacityValueText.Text = $"{s.PanelOpacityPercent}%";
             BlurTintValueText.Text = $"{s.BlurTintPercent}%";
+            BlurIntensityValueText.Text = $"{s.BlurIntensityPercent}%";
+            IconTileOpacityValueText.Text = $"{s.IconTileOpacityPercent}%";
             CornerRadiusValueText.Text = $"{s.CornerRadius}px";
             App.State.SaveSettings();
         }
@@ -660,6 +699,8 @@ namespace WebView2_WinUI3_Sample.Views
             s.CustomSurfaceHex = CustomSurfaceBox.Text.Trim();
             s.CustomTextHex = CustomTextBox.Text.Trim();
             s.CustomHighlightHex = CustomHighlightBox.Text.Trim();
+            s.GlassTintColorHex = GlassTintBox.Text.Trim();
+            s.IconTileBackgroundHex = IconTileColorBox.Text.Trim();
             s.ThemePresetId = "custom";
             App.State.SaveSettings();
         }
@@ -671,10 +712,14 @@ namespace WebView2_WinUI3_Sample.Views
             s.CustomSurfaceHex = string.Empty;
             s.CustomTextHex = string.Empty;
             s.CustomHighlightHex = string.Empty;
+            s.GlassTintColorHex = string.Empty;
+            s.IconTileBackgroundHex = string.Empty;
             CustomBgBox.Text = string.Empty;
             CustomSurfaceBox.Text = string.Empty;
             CustomTextBox.Text = string.Empty;
             CustomHighlightBox.Text = string.Empty;
+            GlassTintBox.Text = string.Empty;
+            IconTileColorBox.Text = string.Empty;
             App.State.SaveSettings();
         }
 
@@ -716,7 +761,12 @@ namespace WebView2_WinUI3_Sample.Views
             s.AdaptToWindowsColors = AdaptWindowsToggle.IsOn;
             s.AccentActiveTabAndHeader = AccentHeaderToggle.IsOn;
             s.TransparentPanels = TransparentPanelsToggle.IsOn;
+            s.TransparentOmnibox = TransparentOmniboxToggle.IsOn;
+            s.RoundTabs = RoundTabsToggle.IsOn;
+            s.RoundOmnibox = RoundOmniboxToggle.IsOn;
+            s.RoundButtons = RoundButtonsToggle.IsOn;
             s.ApplyCornerRadiusToViewport = ApplyRadiusViewportToggle.IsOn;
+            s.RoundPopupsAndCards = RoundPopupsToggle.IsOn;
 
             s.EnableWorkspacesInTabStrip = EnableWorkspacesToggle.IsOn;
             s.CompactTabs = CompactTabsToggle.IsOn;

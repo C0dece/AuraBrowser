@@ -404,14 +404,17 @@ namespace WebView2_WinUI3_Sample.Services
         {
             try
             {
-                var tintBase = settings.AccentActiveTabAndHeader
-                    ? Blend(palette.SurfaceContainer, palette.Primary, 0.25)
+                var customTint = !string.IsNullOrWhiteSpace(settings.GlassTintColorHex)
+                    ? ParseHex(settings.GlassTintColorHex, palette.SurfaceContainer)
                     : palette.SurfaceContainer;
 
-                float tintOp = (float)Math.Clamp(settings.BlurTintPercent / 100.0, 0.05, 0.95);
-                float lumOp = settings.WindowMaterial == WindowMaterialOption.AcrylicClear
-                    ? (float)Math.Clamp(settings.PanelOpacityPercent / 115.0, 0.15, 0.90)
-                    : 0.80f;
+                var tintBase = settings.AccentActiveTabAndHeader
+                    ? Blend(customTint, palette.Primary, 0.30)
+                    : customTint;
+
+                float tintOp = (float)Math.Clamp(settings.BlurTintPercent / 100.0 * 0.88, 0.0, 0.88);
+                // Higher BlurIntensityPercent => lower luminosity opacity => more real desktop background blur shows through
+                float lumOp = (float)Math.Clamp(1.0 - (settings.BlurIntensityPercent / 100.0 * 0.88), 0.06, 0.94);
 
                 if (settings.WindowMaterial == WindowMaterialOption.AcrylicClear)
                 {
@@ -469,46 +472,70 @@ namespace WebView2_WinUI3_Sample.Services
         {
             var res = Application.Current.Resources;
             bool isSolid = settings.WindowMaterial == WindowMaterialOption.Solid || !settings.TransparentPanels;
-            double opacityFactor = isSolid ? 1.0 : Math.Clamp(settings.PanelOpacityPercent / 100.0, 0.25, 1.0);
+            double opacityFactor = isSolid ? 1.0 : Math.Clamp(settings.PanelOpacityPercent / 100.0, 0.0, 1.0);
 
-            byte frameAlpha = (byte)Math.Round(255 * Math.Clamp(opacityFactor * 0.85, 0.20, 1.0));
-            byte titleAlpha = (byte)Math.Round(255 * Math.Clamp(opacityFactor * 0.78, 0.16, 1.0));
-            byte toolbarAlpha = (byte)Math.Round(255 * Math.Clamp(opacityFactor * 0.90, 0.28, 1.0));
-            byte drawerAlpha = (byte)Math.Round(255 * Math.Clamp(opacityFactor * 0.94, 0.35, 1.0));
-            byte inactiveTabAlpha = isSolid ? (byte)215 : (byte)Math.Round(160 * opacityFactor);
+            byte frameAlpha = isSolid ? (byte)255 : (byte)Math.Round(255 * opacityFactor * 0.40);
+            byte titleAlpha = isSolid ? (byte)255 : (byte)Math.Round(255 * opacityFactor * 0.65);
+            byte toolbarAlpha = isSolid ? (byte)255 : (byte)Math.Round(255 * opacityFactor * 0.78);
+            byte drawerAlpha = isSolid ? (byte)255 : (byte)Math.Clamp(Math.Round(255 * (0.25 + opacityFactor * 0.72)), 40, 255);
+            byte bgAlpha = isSolid ? (byte)255 : (byte)Math.Clamp(Math.Round(255 * (0.38 + opacityFactor * 0.60)), 80, 255);
+            byte inactiveTabAlpha = isSolid ? (byte)220 : (byte)Math.Clamp(Math.Round(45 + 150 * opacityFactor), 35, 220);
+
+            var customGlassTint = !string.IsNullOrWhiteSpace(settings.GlassTintColorHex)
+                ? ParseHex(settings.GlassTintColorHex, p.SurfaceContainer)
+                : p.SurfaceContainer;
+            double tintWeight = Math.Clamp(settings.BlurTintPercent / 100.0 * 0.55, 0.0, 0.55);
+
+            var baseHeader = string.IsNullOrWhiteSpace(settings.GlassTintColorHex)
+                ? p.SurfaceContainerLowest
+                : Blend(p.SurfaceContainerLowest, customGlassTint, tintWeight + 0.2);
+            var baseToolbar = string.IsNullOrWhiteSpace(settings.GlassTintColorHex)
+                ? p.SurfaceContainerLow
+                : Blend(p.SurfaceContainerLow, customGlassTint, tintWeight + 0.15);
 
             var headerTint = settings.AccentActiveTabAndHeader
-                ? Blend(p.SurfaceContainerLowest, p.Primary, 0.22)
-                : p.SurfaceContainerLowest;
+                ? Blend(baseHeader, p.Primary, 0.24)
+                : baseHeader;
             var toolbarTint = settings.AccentActiveTabAndHeader
-                ? Blend(p.SurfaceContainerLow, p.Primary, 0.12)
-                : p.SurfaceContainerLow;
+                ? Blend(baseToolbar, p.Primary, 0.14)
+                : baseToolbar;
+
+            byte omniboxAlpha = (!isSolid && settings.TransparentOmnibox)
+                ? (byte)Math.Clamp(Math.Round(toolbarAlpha * 0.82), 28, 230)
+                : (byte)255;
+
+            var iconTileBase = !string.IsNullOrWhiteSpace(settings.IconTileBackgroundHex)
+                ? ParseHex(settings.IconTileBackgroundHex, p.SurfaceContainerHigh)
+                : p.SurfaceContainerHigh;
+            byte iconTileAlpha = (byte)Math.Round(255 * Math.Clamp(settings.IconTileOpacityPercent / 100.0, 0.0, 1.0));
 
             SetBrush(res, "AuraPrimaryBrush", p.Primary);
             SetBrush(res, "AuraOnPrimaryBrush", p.OnPrimary);
             SetBrush(res, "AuraSecondaryContainerBrush", p.SecondaryContainer);
             SetBrush(res, "AuraOnSecondaryContainerBrush", p.OnSecondaryContainer);
 
-            SetBrush(res, "AuraWindowFrameBrush", Color.FromArgb(frameAlpha, p.SurfaceContainer.R, p.SurfaceContainer.G, p.SurfaceContainer.B));
+            SetBrush(res, "AuraWindowFrameBrush", Color.FromArgb(frameAlpha, customGlassTint.R, customGlassTint.G, customGlassTint.B));
             SetBrush(res, "AuraTitleBarBrush", Color.FromArgb(titleAlpha, headerTint.R, headerTint.G, headerTint.B));
             SetBrush(res, "AuraToolbarBrush", Color.FromArgb(toolbarAlpha, toolbarTint.R, toolbarTint.G, toolbarTint.B));
+            SetBrush(res, "AuraOmniboxBgBrush", Color.FromArgb(omniboxAlpha, p.SurfaceContainerLowest.R, p.SurfaceContainerLowest.G, p.SurfaceContainerLowest.B));
             SetBrush(res, "AuraTabInactiveBrush", Color.FromArgb(inactiveTabAlpha, p.SurfaceContainerHigh.R, p.SurfaceContainerHigh.G, p.SurfaceContainerHigh.B));
+            SetBrush(res, "AuraIconTileBrush", Color.FromArgb(iconTileAlpha, iconTileBase.R, iconTileBase.G, iconTileBase.B));
             SetBrush(res, "AuraSurfaceLowestBrush", p.SurfaceContainerLowest);
             SetBrush(res, "AuraSurfaceLowBrush", Color.FromArgb(drawerAlpha, p.SurfaceContainerLow.R, p.SurfaceContainerLow.G, p.SurfaceContainerLow.B));
             SetBrush(res, "AuraSurfaceBrush", p.SurfaceContainer);
             SetBrush(res, "AuraSurfaceHighBrush", p.SurfaceContainerHigh);
             SetBrush(res, "AuraSurfaceHighestBrush", p.SurfaceContainerHighest);
-            SetBrush(res, "AuraBackgroundBrush", p.Background);
+            SetBrush(res, "AuraBackgroundBrush", Color.FromArgb(bgAlpha, p.Background.R, p.Background.G, p.Background.B));
 
             SetBrush(res, "AuraOnSurfaceBrush", p.OnSurface);
             SetBrush(res, "AuraOnSurfaceVariantBrush", p.OnSurfaceVariant);
             SetBrush(res, "AuraOutlineBrush", p.Outline);
-            SetBrush(res, "AuraOutlineVariantBrush", Color.FromArgb(isSolid ? (byte)165 : (byte)115, p.OutlineVariant.R, p.OutlineVariant.G, p.OutlineVariant.B));
+            SetBrush(res, "AuraOutlineVariantBrush", Color.FromArgb(isSolid ? (byte)165 : (byte)95, p.OutlineVariant.R, p.OutlineVariant.G, p.OutlineVariant.B));
             SetBrush(res, "AuraErrorBrush", p.Error);
             SetBrush(res, "AuraSuccessBrush", p.Success);
             SetBrush(res, "AuraWarningBrush", p.Warning);
 
-            res["AuraCardCornerRadius"] = new CornerRadius(Math.Clamp(settings.CornerRadius, 0, 24));
+            res["AuraCardCornerRadius"] = new CornerRadius(settings.RoundPopupsAndCards ? Math.Clamp(settings.CornerRadius, 0, 24) : 0);
         }
 
         private static void SetBrush(ResourceDictionary res, string key, Color color)

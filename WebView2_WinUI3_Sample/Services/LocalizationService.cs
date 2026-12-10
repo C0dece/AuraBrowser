@@ -282,7 +282,34 @@ namespace WebView2_WinUI3_Sample.Services
             ["WorkspaceIcon"] = "Иконка пространства",
             ["ManageWorkspaces"] = "Настроить пространства",
             ["PaneLeft"] = "Левый тайл",
-            ["PaneRight"] = "Правый тайл"
+            ["PaneRight"] = "Правый тайл",
+
+            // Refined transparency, blur, icon tiles, corner targets, context menus
+            ["BlurIntensity"] = "Сила размытия / просвечивание",
+            ["GlassTintColor"] = "Цвет тонировки стекла (HEX)",
+            ["TransparentOmnibox"] = "Прозрачная строка поиска (в тон панелям)",
+            ["IconTileGroup"] = "Подложка (фон) кнопок с иконками",
+            ["IconTileOpacity"] = "Прозрачность фона иконок",
+            ["IconTileColor"] = "Цвет фона иконок (HEX)",
+            ["CornerRadiusSection"] = "Скругление углов (где применять)",
+            ["RoundTabsLabel"] = "Скруглять вкладки",
+            ["RoundOmniboxLabel"] = "Скруглять строку поиска",
+            ["RoundButtonsLabel"] = "Скруглять кнопки и иконки",
+            ["RoundPopupsLabel"] = "Скруглять карточки и меню",
+            ["ManageBookmarks"] = "Управление закладками...",
+            ["BookmarksIconsOnly"] = "Только иконки (компактно)",
+            ["BookmarkCurrentPage"] = "Добавить страницу в закладки",
+            ["ShowBookmarksSidePanel"] = "Открыть закладки в боковой панели",
+            ["ShowBackForwardMenu"] = "Показывать Назад / Вперёд",
+            ["ShowHomeMenu"] = "Показывать кнопку Домой",
+            ["ShowDownloadsMenu"] = "Показывать кнопку Загрузки",
+            ["ToggleBookmarksItem"] = "Закладки в боковой панели",
+            ["ToggleHistoryItem"] = "История в боковой панели",
+            ["ToggleDownloadsItem"] = "Загрузки в боковой панели",
+            ["ToggleNotesItem"] = "Заметки в боковой панели",
+            ["TabSettingsMenu"] = "Настройки вкладок...",
+            ["HideThisPanel"] = "Скрыть эту панель",
+            ["CustomizeThisPanel"] = "Настроить эту панель..."
         };
 
         private static readonly Dictionary<string, string> En = new()
@@ -533,7 +560,34 @@ namespace WebView2_WinUI3_Sample.Services
             ["WorkspaceIcon"] = "Workspace icon",
             ["ManageWorkspaces"] = "Manage workspaces",
             ["PaneLeft"] = "Left pane",
-            ["PaneRight"] = "Right pane"
+            ["PaneRight"] = "Right pane",
+
+            // Refined transparency, blur, icon tiles, corner targets, context menus
+            ["BlurIntensity"] = "Blur intensity / background clarity",
+            ["GlassTintColor"] = "Glass tint color (HEX)",
+            ["TransparentOmnibox"] = "Transparent search bar (match glass)",
+            ["IconTileGroup"] = "Icon button background / chips",
+            ["IconTileOpacity"] = "Icon background opacity (0% = hidden)",
+            ["IconTileColor"] = "Icon background color (HEX)",
+            ["CornerRadiusSection"] = "Corner radius (where to apply)",
+            ["RoundTabsLabel"] = "Round tabs",
+            ["RoundOmniboxLabel"] = "Round address & search bar",
+            ["RoundButtonsLabel"] = "Round toolbar & icon buttons",
+            ["RoundPopupsLabel"] = "Round cards & popups",
+            ["ManageBookmarks"] = "Manage bookmarks...",
+            ["BookmarksIconsOnly"] = "Icons only (compact)",
+            ["BookmarkCurrentPage"] = "Bookmark current page",
+            ["ShowBookmarksSidePanel"] = "Open bookmarks panel",
+            ["ShowBackForwardMenu"] = "Show Back / Forward",
+            ["ShowHomeMenu"] = "Show Home button",
+            ["ShowDownloadsMenu"] = "Show Downloads button",
+            ["ToggleBookmarksItem"] = "Bookmarks on sidebar",
+            ["ToggleHistoryItem"] = "History on sidebar",
+            ["ToggleDownloadsItem"] = "Downloads on sidebar",
+            ["ToggleNotesItem"] = "Notes on sidebar",
+            ["TabSettingsMenu"] = "Tab settings...",
+            ["HideThisPanel"] = "Hide this panel",
+            ["CustomizeThisPanel"] = "Customize this panel..."
         };
     }
 }

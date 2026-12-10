@@ -167,13 +167,29 @@ namespace WebView2_WinUI3_Sample.Models
         public string CustomSurfaceHex { get; set; } = string.Empty;
         public string CustomTextHex { get; set; } = string.Empty;
         public string CustomHighlightHex { get; set; } = string.Empty;
+        public string GlassTintColorHex { get; set; } = string.Empty;
         public bool AdaptToWindowsColors { get; set; } = false;
         public bool AccentActiveTabAndHeader { get; set; } = false;
         public bool TransparentPanels { get; set; } = true;
-        public int PanelOpacityPercent { get; set; } = 78; // 30..100
-        public int BlurTintPercent { get; set; } = 55; // 0..100
+        public bool TransparentOmnibox { get; set; } = true;
+        public int PanelOpacityPercent { get; set; } = 55; // 0..100
+        public int BlurTintPercent { get; set; } = 35; // 0..100
+        public int BlurIntensityPercent { get; set; } = 65; // 0..100 (controls backdrop luminosity/blur visibility)
+
+        // Icon button background/chip customization
+        public string IconTileBackgroundHex { get; set; } = string.Empty;
+        public int IconTileOpacityPercent { get; set; } = 0; // 0 = no background on icon buttons
+
+        // Granular Corner Radius settings (separate section)
         public int CornerRadius { get; set; } = 12; // 0..20
+        public bool RoundTabs { get; set; } = true;
+        public bool RoundOmnibox { get; set; } = true;
+        public bool RoundButtons { get; set; } = true;
         public bool ApplyCornerRadiusToViewport { get; set; } = true;
+        public bool RoundPopupsAndCards { get; set; } = true;
+
+        // Bookmarks bar style
+        public bool BookmarksBarIconsOnly { get; set; } = false;
 
         // Tabs & Workspaces
         public bool EnableWorkspacesInTabStrip { get; set; } = true;

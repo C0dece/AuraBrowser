@@ -160,6 +160,49 @@ namespace WebView2_WinUI3_Sample
             }
         }
 
+        public void OpenExistingTabInSplitPane(string tabId, int targetPaneIndex)
+        {
+            var tab = App.State.Session.Tabs.FirstOrDefault(t => !t.IsClosed && t.Id == tabId);
+            if (tab == null) return;
+            var wsId = App.State.Session.ActiveWorkspaceId;
+            if (tab.WorkspaceId != wsId)
+            {
+                tab.WorkspaceId = wsId;
+            }
+            if (App.State.Session.SplitMode == LayoutSplitMode.Single)
+            {
+                App.State.Session.SplitMode = LayoutSplitMode.Split;
+            }
+            else if (targetPaneIndex >= 2 && App.State.Session.SplitMode == LayoutSplitMode.Split)
+            {
+                App.State.Session.SplitMode = LayoutSplitMode.Grid2x2;
+            }
+
+            int paneCount = GetRequiredPaneCount();
+            EnsureUniquePaneTabs(wsId, paneCount);
+            targetPaneIndex = Math.Clamp(targetPaneIndex, 0, paneCount - 1);
+
+            int existingPane = _paneTabIds.Take(paneCount).ToList().IndexOf(tab.Id);
+            if (existingPane >= 0 && existingPane != targetPaneIndex)
+            {
+                (_paneTabIds[existingPane], _paneTabIds[targetPaneIndex]) = (_paneTabIds[targetPaneIndex], _paneTabIds[existingPane]);
+            }
+            else
+            {
+                _paneTabIds[targetPaneIndex] = tab.Id;
+            }
+
+            _activePaneIndex = targetPaneIndex;
+            App.State.Session.ActiveTabPerWorkspace[wsId] = tab.Id;
+            App.State.SaveSession();
+
+            UpdateLayoutModeButtons();
+            RenderWorkspaceButton();
+            RenderTabs();
+            RebuildTilingContent();
+            UpdateToolbarForActiveTab();
+        }
+
         public void OpenUrlInSplitPane(string url, int targetPaneIndex)
         {
             var wsId = App.State.Session.ActiveWorkspaceId;
@@ -363,24 +406,29 @@ namespace WebView2_WinUI3_Sample
             BottomTabsPanel.Children.Clear();
 
             var res = Application.Current.Resources;
-            var activeBg = (Brush)res["AuraSurfaceHighestBrush"];
+            var activeBg = App.State.Settings.AccentActiveTabAndHeader
+                ? (Brush)res["AuraSecondaryContainerBrush"]
+                : (Brush)res["AuraSurfaceHighestBrush"];
             var inactiveBg = (Brush)res["AuraTabInactiveBrush"];
             var activeBorder = (Brush)res["AuraPrimaryBrush"];
-            var splitBorder = (Brush)res["AuraSecondaryContainerBrush"];
+            var splitBorder = (Brush)res["AuraOutlineBrush"];
             var transparentBorder = new SolidColorBrush(Colors.Transparent);
-            var fgBrush = (Brush)res["AuraOnSurfaceBrush"];
+            var fgBrush = App.State.Settings.AccentActiveTabAndHeader
+                ? (Brush)res["AuraOnSecondaryContainerBrush"]
+                : (Brush)res["AuraOnSurfaceBrush"];
             var fgMuted = (Brush)res["AuraOnSurfaceVariantBrush"];
 
             var settings = App.State.Settings;
             bool vertical = settings.TabBarPosition == TabBarPositionOption.Left;
             int r = Math.Clamp(settings.CornerRadius, 0, 20);
-            var tabCorner = new CornerRadius(r == 0 ? 0 : Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.7))));
+            var tabCorner = new CornerRadius(settings.RoundTabs && r > 0 ? Math.Min(12, Math.Max(4, (int)Math.Round(r * 0.7))) : 0);
             double tabHeight = settings.CompactTabs ? 24 : 28;
 
             foreach (var tab in wsTabs)
             {
                 bool isActive = tab.Id == activeId;
                 bool isInOtherSplitPane = !isActive && paneCount > 1 && visiblePaneIds.Contains(tab.Id);
+                var tabMenu = BuildTabContextMenu(tab);
 
                 var card = new Border
                 {
@@ -389,22 +437,70 @@ namespace WebView2_WinUI3_Sample
                     BorderThickness = new Thickness(isActive || isInOtherSplitPane ? 1 : 0),
                     CornerRadius = tabCorner,
                     Height = tabHeight,
+                    Margin = new Thickness(0, 1, 0, 1),
                     Padding = new Thickness(9, 0, 6, 0),
                     MinWidth = vertical ? 186 : (tab.IsPinned ? 80 : 132),
                     MaxWidth = vertical ? 194 : 210,
                     Opacity = tab.IsHibernated ? 0.55 : 1.0,
-                    CanDrag = true
+                    UseLayoutRounding = true,
+                    CanDrag = true,
+                    AllowDrop = true,
+                    ContextFlyout = tabMenu
+                };
+
+                card.Tapped += (_, args) =>
+                {
+                    args.Handled = true;
+                    ActivateTab(tab.Id);
+                };
+
+                card.RightTapped += (_, args) =>
+                {
+                    args.Handled = true;
+                    tabMenu.ShowAt(card, args.GetPosition(card));
                 };
 
                 card.DragStarting += (_, args) =>
                 {
-                    args.Data.RequestedOperation = DataPackageOperation.Link | DataPackageOperation.Move;
+                    _draggingTabId = tab.Id;
+                    _draggingUrl = tab.Url;
+                    args.Data.RequestedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
                     args.Data.Properties["AuraUrl"] = tab.Url;
                     args.Data.Properties["AuraTitle"] = tab.Title;
                     args.Data.Properties["AuraTabId"] = tab.Id;
-                    ShowDragDropOverlay(true);
+                    DispatcherQueue.TryEnqueue(() => ShowDragDropOverlay(true));
                 };
-                card.DropCompleted += (_, _) => ShowDragDropOverlay(false);
+
+                card.DragOver += (_, args) =>
+                {
+                    if ((!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != tab.Id) || !string.IsNullOrEmpty(_draggingUrl))
+                    {
+                        args.AcceptedOperation = DataPackageOperation.Move | DataPackageOperation.Link;
+                    }
+                };
+
+                card.Drop += (_, args) =>
+                {
+                    args.Handled = true;
+                    ShowDragDropOverlay(false);
+                    if (!string.IsNullOrEmpty(_draggingTabId) && _draggingTabId != tab.Id)
+                    {
+                        ReorderTab(_draggingTabId, tab.Id);
+                    }
+                    else if (!string.IsNullOrEmpty(_draggingUrl) && string.IsNullOrEmpty(_draggingTabId))
+                    {
+                        OpenNewTab(_draggingUrl);
+                    }
+                    _draggingTabId = null;
+                    _draggingUrl = null;
+                };
+
+                card.DropCompleted += (_, _) =>
+                {
+                    _draggingTabId = null;
+                    _draggingUrl = null;
+                    ShowDragDropOverlay(false);
+                };
 
                 card.PointerPressed += (_, args) =>
                 {
@@ -443,44 +539,30 @@ namespace WebView2_WinUI3_Sample
                 }
                 Grid.SetColumn(indicator, 0);
 
-                var titleBtn = new Button
+                var titleBlock = new TextBlock
                 {
-                    Content = new TextBlock
-                    {
-                        Text = string.IsNullOrWhiteSpace(tab.Title) ? tab.Url : tab.Title,
-                        FontSize = settings.CompactTabs ? 11 : 12,
-                        Foreground = isActive ? fgBrush : fgMuted,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    },
-                    Tag = tab.Id,
-                    Background = new SolidColorBrush(Colors.Transparent),
-                    BorderThickness = new Thickness(0),
-                    Padding = new Thickness(0),
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Text = string.IsNullOrWhiteSpace(tab.Title) ? tab.Url : tab.Title,
+                    FontSize = settings.CompactTabs ? 11 : 12,
+                    Foreground = isActive ? fgBrush : fgMuted,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                titleBtn.Click += (s, _) =>
-                {
-                    if (s is Button b && b.Tag is string id) ActivateTab(id);
-                };
-                Grid.SetColumn(titleBtn, 1);
+                Grid.SetColumn(titleBlock, 1);
 
                 bool showClose = !tab.IsPinned && (isActive || settings.ShowCloseButtonOnInactiveTabs);
                 var closeBtn = new Button
                 {
                     Content = new FontIcon { Glyph = "\uE711", FontSize = 9 },
+                    Style = (Style)res["AuraIconBtnStyle"],
                     Tag = tab.Id,
                     Width = 18,
                     Height = 18,
-                    Padding = new Thickness(0),
-                    CornerRadius = new CornerRadius(r == 0 ? 0 : 9),
-                    Background = new SolidColorBrush(Colors.Transparent),
-                    BorderThickness = new Thickness(0),
+                    CornerRadius = new CornerRadius(settings.RoundButtons && r > 0 ? 9 : 0),
                     Foreground = fgMuted,
                     VerticalAlignment = VerticalAlignment.Center,
                     Visibility = showClose ? Visibility.Visible : Visibility.Collapsed
                 };
+                closeBtn.Tapped += (_, args) => args.Handled = true;
                 closeBtn.Click += (s, _) =>
                 {
                     if (s is Button b && b.Tag is string id) CloseTab(id);
@@ -488,13 +570,28 @@ namespace WebView2_WinUI3_Sample
                 Grid.SetColumn(closeBtn, 2);
 
                 grid.Children.Add(indicator);
-                grid.Children.Add(titleBtn);
+                grid.Children.Add(titleBlock);
                 grid.Children.Add(closeBtn);
                 card.Child = grid;
 
-                card.ContextFlyout = BuildTabContextMenu(tab);
                 targetPanel.Children.Add(card);
             }
+
+            DispatcherQueue.TryEnqueue(UpdateTitleBarPassthroughRegions);
+        }
+
+        private void ReorderTab(string sourceTabId, string targetTabId)
+        {
+            var tabs = App.State.Session.Tabs;
+            var srcIdx = tabs.FindIndex(t => t.Id == sourceTabId);
+            var dstIdx = tabs.FindIndex(t => t.Id == targetTabId);
+            if (srcIdx < 0 || dstIdx < 0 || srcIdx == dstIdx) return;
+
+            var item = tabs[srcIdx];
+            tabs.RemoveAt(srcIdx);
+            tabs.Insert(dstIdx, item);
+            App.State.SaveSession();
+            RenderTabs();
         }
 
         private MenuFlyout BuildTabContextMenu(BrowserTabModel tab)
@@ -917,8 +1014,23 @@ namespace WebView2_WinUI3_Sample
                     sv = CreateSettingsView();
                     _tabSettingsViews[tab.Id] = sv;
                 }
-                if (tab.Url.Contains("#toolbar", StringComparison.OrdinalIgnoreCase))
+                if (tab.Url.Contains("#tabs", StringComparison.OrdinalIgnoreCase))
                 {
+                    sv.SelectCategory(1);
+                }
+                else if (tab.Url.Contains("#toolbar:status", StringComparison.OrdinalIgnoreCase))
+                {
+                    sv.SelectToolbarPanel("status");
+                    sv.SelectCategory(3);
+                }
+                else if (tab.Url.Contains("#toolbar:sidebar", StringComparison.OrdinalIgnoreCase))
+                {
+                    sv.SelectToolbarPanel("sidebar");
+                    sv.SelectCategory(3);
+                }
+                else if (tab.Url.Contains("#toolbar", StringComparison.OrdinalIgnoreCase))
+                {
+                    sv.SelectToolbarPanel("address");
                     sv.SelectCategory(3);
                 }
                 else if (tab.Url.Contains("#updates", StringComparison.OrdinalIgnoreCase))
